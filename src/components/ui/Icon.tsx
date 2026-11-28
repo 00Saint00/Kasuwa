@@ -1,0 +1,55 @@
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+
+/**
+ * One icon component with Kasuwa's own names, so screens never depend on a particular icon set.
+ * Mostly Feather (closest to the designs); a few shop-specific glyphs come from Material Community.
+ * Icons are decorative by default — the words next to them carry the meaning.
+ */
+const MAP = {
+  home: ['feather', 'home'],
+  stock: ['mci', 'package-variant-closed'],
+  sales: ['mci', 'cash'],
+  staff: ['feather', 'users'],
+  more: ['feather', 'menu'],
+  today: ['feather', 'sun'],
+  'end-of-day': ['mci', 'hand-coin-outline'],
+  plus: ['feather', 'plus'],
+  minus: ['feather', 'minus'],
+  'arrow-right': ['feather', 'arrow-right'],
+  'arrow-left': ['feather', 'arrow-left'],
+  'chevron-right': ['feather', 'chevron-right'],
+  cart: ['feather', 'shopping-cart'],
+  bell: ['feather', 'bell'],
+  lock: ['feather', 'lock'],
+  key: ['feather', 'key'],
+  'wifi-off': ['feather', 'wifi-off'],
+  tag: ['feather', 'tag'],
+  receipt: ['mci', 'receipt-text-outline'],
+  'check-circle': ['feather', 'check-circle'],
+  'alert-triangle': ['feather', 'alert-triangle'],
+  'alert-circle': ['feather', 'alert-circle'],
+  'minus-circle': ['feather', 'minus-circle'],
+  info: ['feather', 'info'],
+} as const;
+
+export type IconName = keyof typeof MAP;
+
+type Props = {
+  name: IconName;
+  size?: number;
+  color: string;
+};
+
+export function Icon({ name, size = 22, color }: Props) {
+  const [set, glyph] = MAP[name];
+  const common = { size, color, accessible: false, importantForAccessibility: 'no' as const };
+  return set === 'feather' ? (
+    <Feather name={glyph as React.ComponentProps<typeof Feather>['name']} {...common} />
+  ) : (
+    <MaterialCommunityIcons
+      name={glyph as React.ComponentProps<typeof MaterialCommunityIcons>['name']}
+      {...common}
+    />
+  );
+}

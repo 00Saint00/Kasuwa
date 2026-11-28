@@ -1,0 +1,109 @@
+# Kasuwa — product plan
+
+Source: [docs/design-brief-and-build-plan.pdf](docs/design-brief-and-build-plan.pdf) (25 Nov 2026).
+Designs (source of truth for the look): [designs/](designs/).
+
+**The "Decisions after the brief" section below overrides the PDF wherever they disagree.**
+
+## Decisions after the brief (override the PDF)
+
+1. **Split payments.** A sale can have several payment lines (cash / transfer / POS). `sales.payment_type`
+   becomes a `sale_payments` table. Confirm is disabled until the lines add up to the total.
+2. **Staff price changes.** Staff can change a price with a reason (Bargained, Regular customer, Bought many,
+   Damaged item, Other). Above the owner's minimum the reason is optional; below it the reason is required and
+   the owner sees it (Price changes list, sale detail, handover).
+3. **Plain wording** for older users: "Buying price", "Selling price", "Money spent", "Money made", "Profit",
+   "Stock on shelf is worth", "Money missing". Never "short", "cost of goods", "If all sells" or "Spent on stock".
+4. **Each sale line stores selling price AND cost at the time of sale.** Profit uses weighted average cost.
+   Price changes are kept in a history table (`price_history`).
+5. **Staff joining.** Staff can join from their own phone with the number the owner added (OTP), or log in with
+   a 4-digit PIN on a shared phone.
+
+## What it is
+
+A mobile stock and sales app for Nigerian shopkeepers. Two questions: how much will I make if I sell this stock,
+and is my staff handing over all my money? Positioning: "Know your money. Know your stock. Know your staff."
+First-screen promise: "Only you see your money."
+
+**User:** "Mama Ngozi", 35–55, provisions/cosmetics/fashion/food shop, 0–3 staff, mid-range Android, lives on
+WhatsApp. Design test: if she has to ask what a button does, the design has failed. One main action per screen.
+
+## Roles
+
+Owner, Manager, Salesperson. App starts in owner-only mode (no Staff tab, no handover); staff mode switches on
+when the first staff member is added. Staff never see cost prices, profit, money spent, stock worth, shop-wide
+totals or other staff's data — enforced in Supabase (RLS + staff views without cost columns), not just hidden.
+
+| Capability | Owner | Manager | Salesperson |
+|---|---|---|---|
+| Add/edit stock, set prices | Yes | Yes | No |
+| See buying prices, profit, stock worth | Yes | Optional (owner decides) | No |
+| Record sales / see own day total | Yes | Yes | Yes |
+| Submit end of day | No | Yes | Yes |
+| Confirm closing stock count | Yes | Yes | No |
+| See reconciliation | Yes | Optional | No |
+| Add/remove staff | Yes | No | No |
+| Edit/void a sale | Yes (reason, logged) | Request only | Request only |
+
+## MVP
+
+1. Stock entry — type-ahead over a 300–500 item starter catalogue; families → variants; carton/pack → pieces.
+2. Record a sale — search own stock, tap variant, quantity, price fills in; flagged below minimum; offline.
+3. Shop expenses — Transport, Rent, Light and fuel, Salary, Shop supplies, Other.
+4. Home dashboard — Today / Week / Month / Quarter; tap any figure for its breakdown.
+5. Best and slow sellers — per variant, by family, stock not selling in naira.
+6. Low-stock alerts — "warn me at" per item.
+7. Stock check — any time; weekly reminder for owner-only shops.
+8. Staff mode — PIN/own phone, end-of-day cash handover, reconciliation, "Which product?" prompt, monthly report.
+9. Safe records — staff can't edit/delete sales; owner edits/voids need a reason and are logged.
+10. Push notifications; 11. Monthly summary shareable as an image.
+
+End of day is a cash handover, never a sales target. Staff are never ranked by sales. "No sales today" is grey.
+
+## Fixed design constraints
+
+Android first, 360 × 800 dp, must fit 320 dp. Body ≥ 16sp, key numbers 24–34sp. Tap targets ≥ 48 dp. WCAG AA
+(readable in sunlight). Record a sale in 3 taps after search. Naira as `₦12,500` (no kobo unless needed).
+Status: green = matches, amber = check, red = missing, grey = neutral — always icon + words. Calm offline banner
++ "Saved on your phone. Will send when there's network." Light theme first.
+
+## Screens (see designs/)
+
+- 01 Style sheet. 02 Getting in & Home (1–8 + shared states). 03 Stock (9–14). 04 Sales & shop expenses (15–21).
+- 05 Staff & More (22–29). 06 Salesperson (30–32). 07 Staff on own phone, stock sheet, quick add, split payment
+  (33–50). 08 Price changes and discounts (51–55).
+
+Owner tabs: Home, Stock, Sales, Staff, More (Staff hidden in owner-only mode). Salesperson tabs: Today, End of day.
+
+Shared components: product search row, cartons/pieces stepper, naira input, stat tile, status card, period tabs,
+filter chips, bottom tab bar (5 / 4 / 2 tab), Record sale button, bottom sheet, toast. States: offline banner,
+saved-will-sync, loading skeleton, error with retry, empty state, confirm dialog, "Only the owner can see this".
+
+## Data model (Supabase)
+
+Shared catalogue: `product_families`, `products`. Everything else is per shop and locked with RLS:
+`shops`, `staff` (role, pin_hash, phone, active), `shop_items` (buying price = weighted average cost,
+selling_price, min_price, stock_qty, low_stock_level), `stock_batches`, `sales` (client_id for offline
+de-dupe, synced_at), `sale_lines` (qty, unit_price, **unit_cost at time of sale**, list_price, price_change_reason,
+below_min_flag), **`sale_payments`** (sale_id, method, amount), **`price_history`**, `expenses`, `stock_checks`,
+`stock_counts`, `stock_adjustments`, `day_closes`, `audit_log`.
+
+Derived (views/functions, not stored): money spent, stock on shelf is worth, profit = money made − cost of
+items sold − shop expenses, best/slow sellers, monthly staff report. Search: `pg_trgm`.
+Never commit keys or secrets; use Expo environment config.
+
+## Stack
+
+Expo (managed) + TypeScript + Expo Router · NativeWind · TanStack Query · offline DB (WatermelonDB vs PowerSync —
+spike first) · Supabase (Postgres, phone OTP, RLS, Edge Functions) · Expo Notifications · EAS Build/Update.
+
+## Phases
+
+1. Design (done in pen.dev). 2. **Foundations** — Expo project, tokens, shared components ← *Step 1 is here*;
+then navigation, Supabase schema/RLS, OTP + PIN. 3. Stock. 4. Sales (offline). 5. Staff and reconciliation.
+6. Insights. 7. Pilot (5–10 shops). 8. Play Store launch.
+
+## Open questions (from the brief)
+
+App name (Kasuwa vs DeeMoney); pricing; who does the stock check in staff shops; managers seeing buying prices by
+default; WatermelonDB vs PowerSync; starter catalogue source; expense categories.
