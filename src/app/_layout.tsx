@@ -14,6 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ToastProvider } from '@/components/ui';
+import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -37,8 +39,29 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper.DEFAULT } }} />
+      <SessionProvider>
+        <ToastProvider>
+          <StatusBar style="dark" />
+          <RootStack />
+        </ToastProvider>
+      </SessionProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** Owners and salespeople get completely separate tab groups — staff never load an owner screen. */
+function RootStack() {
+  const { role } = useSession();
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper.DEFAULT } }}>
+      <Stack.Protected guard={role === 'owner'}>
+        <Stack.Screen name="(owner)" />
+      </Stack.Protected>
+      <Stack.Protected guard={role === 'salesperson'}>
+        <Stack.Screen name="(staff)" />
+      </Stack.Protected>
+      <Stack.Screen name="components" />
+    </Stack>
   );
 }

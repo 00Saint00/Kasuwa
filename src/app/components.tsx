@@ -1,22 +1,49 @@
 /**
- * Step 1 demo: every shared component on one screen, using figures from the designs.
- * Not a real screen — it is replaced when Home is built.
+ * Component demo: every shared component on one screen, using figures from the designs.
+ * Reached from More (owner) or Today (salesperson) while the app is being built.
  */
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  BottomSheet,
   BottomTabBar,
   Button,
+  Card,
+  ChipGroup,
+  ConfirmDialog,
+  EmptyState,
+  ErrorRetry,
+  LoadingCard,
+  NairaInput,
   NairaText,
+  OfflineBanner,
   OWNER_ONLY_TABS,
   OWNER_TABS,
+  PeriodTabs,
   QuantityStepper,
+  ScreenHeader,
   STAFF_TABS,
   StatTile,
   StatusCard,
+  TextField,
+  useToast,
 } from '@/components/ui';
+
+const PERIODS = [
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'quarter', label: 'Quarter' },
+] as const;
+
+const PAYMENTS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'pos', label: 'POS' },
+  { value: 'split', label: 'Split' },
+] as const;
 
 type BarMode = 'owner' | 'owner-only' | 'staff';
 
@@ -33,13 +60,21 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function ComponentDemo() {
+export default function ComponentDemoScreen() {
   const [cartons, setCartons] = useState(2);
   const [count, setCount] = useState(30);
   const [mode, setMode] = useState<BarMode>('owner');
   const [ownerTab, setOwnerTab] = useState<string>('home');
   const [staffTab, setStaffTab] = useState<string>('today');
   const [busy, setBusy] = useState(false);
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]['value']>('today');
+  const [payment, setPayment] = useState<(typeof PAYMENTS)[number]['value'] | null>('cash');
+  const [phone, setPhone] = useState('803 000 0000');
+  const [shortPhone, setShortPhone] = useState('0803 00');
+  const [expense, setExpense] = useState<number | null>(3500);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const toast = useToast();
 
   const fakeSave = () => {
     setBusy(true);
@@ -50,13 +85,60 @@ export default function ComponentDemo() {
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-8 px-gutter pb-10 pt-4">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="font-display text-title text-ink">
-            Kasuwa components
-          </Text>
+          <ScreenHeader title="Kasuwa components" back />
           <Text className="font-body text-body text-ink-muted">
-            Step 1 demo. Every piece here is reused across all the screens.
+            Every piece here is reused across all the screens.
           </Text>
         </View>
+
+        <Section title="Period tabs and chips">
+          <PeriodTabs label="Period" options={PERIODS} value={period} onChange={setPeriod} />
+          <Card title="How did they pay?">
+            <ChipGroup label="How did they pay?" options={PAYMENTS} value={payment} onChange={setPayment} />
+          </Card>
+        </Section>
+
+        <Section title="Fields">
+          <TextField
+            label="Phone number"
+            prefix="+234"
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={setPhone}
+            helper="Use the number your customers and staff already call."
+          />
+          <TextField
+            label="Phone number"
+            prefix="+234"
+            keyboardType="phone-pad"
+            value={shortPhone}
+            onChangeText={setShortPhone}
+            error="Enter a valid 11-digit number"
+          />
+          <NairaInput label="How much?" size="lg" value={expense} onChange={setExpense} />
+        </Section>
+
+        <Section title="Shared states">
+          <OfflineBanner />
+          <Button
+            label="Show the saved toast"
+            variant="secondary"
+            icon="check-circle"
+            onPress={() => toast.show("Saved on your phone. Will send when there's network.", { detail: '3 waiting' })}
+          />
+          <LoadingCard />
+          <ErrorRetry title="We couldn't sync your sales" message="Your records are safe on this phone." onRetry={() => {}} />
+          <Card>
+            <EmptyState
+              icon="receipt"
+              title="No shop expenses yet"
+              message="Transport, light, rent — add them as they happen."
+              action={{ label: 'Add expense', onPress: () => {} }}
+            />
+          </Card>
+          <Button label="Open a bottom sheet" variant="secondary" icon="info" onPress={() => setSheetOpen(true)} />
+          <Button label="Void sale…" variant="danger-secondary" onPress={() => setConfirmOpen(true)} />
+        </Section>
 
         <Section title="Naira text">
           <View className="gap-1 rounded-card border border-paper-line bg-paper-card p-card">
@@ -137,6 +219,27 @@ export default function ComponentDemo() {
           <Text className="font-body text-small text-ink-muted">The bar below changes. Tap its tabs to move the highlight.</Text>
         </Section>
       </ScrollView>
+
+      <BottomSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} title="Why restock money?">
+        <Text className="font-body text-body text-ink">
+          Prices went up. Buying back the same stock now costs more, so only ₦2,000 of your profit is free to spend.
+        </Text>
+        <Button label="Got it" onPress={() => setSheetOpen(false)} />
+      </BottomSheet>
+
+      <ConfirmDialog
+        visible={confirmOpen}
+        title="Void this sale?"
+        message="The ₦1,250 sale will leave today's totals and Amaka's figures. This is saved in the log with your name."
+        cancelLabel="Keep sale"
+        confirmLabel="Void sale"
+        destructive
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          toast.show('Sale voided');
+        }}
+      />
 
       {mode === 'staff' ? (
         <BottomTabBar tabs={STAFF_TABS} activeKey={staffTab} onSelect={setStaffTab} />
