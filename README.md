@@ -14,6 +14,7 @@ npx expo start --web    # or open in a browser
 Checks before calling anything done:
 
 ```powershell
+npm test
 npx tsc --noEmit
 npx eslint .
 ```
@@ -24,6 +25,7 @@ npx eslint .
 |---|---|
 | `src/theme/tokens.js` | **All** colours, fonts, type scale, spacing, radius. Tailwind's defaults are replaced, so only these exist. |
 | `src/components/ui/` | Shared components: `Button`, `StatTile`, `StatusCard`, `NairaText`, `QuantityStepper`, `BottomTabBar`, `Icon` |
+| `src/domain/` | The money and stock rules (cartons/pieces, buying price, profit, split payments, price changes, end of day, stock check), all money in whole kobo, with tests beside each file. No database needed. |
 | `src/lib/naira.ts` | `formatNaira` (₦12,500) and `nairaForSpeech` ("12,500 naira" for screen readers) |
 | `src/app/` | Expo Router screens. `index.tsx` is the Step 1 component demo for now. |
 
