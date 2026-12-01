@@ -8,6 +8,7 @@ export { Icon, type IconName } from './Icon';
 export { NairaText, type NairaSize, type NairaTone } from './NairaText';
 export { QuantityStepper } from './QuantityStepper';
 export { ScreenHeader } from './ScreenHeader';
+export { SearchField } from './SearchField';
 export { StatTile } from './StatTile';
 export { StatusCard } from './StatusCard';
 export { NairaInput, TextField } from './TextField';

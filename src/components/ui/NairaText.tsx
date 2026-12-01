@@ -1,6 +1,6 @@
 import { Text, type TextProps } from 'react-native';
 
-import { formatNaira, nairaForSpeech, type KoboMode } from '@/lib/naira';
+import { formatKobo, speakKobo, type KoboMode } from '@/lib/naira';
 
 export type NairaSize = 'display' | 'title' | 'heading' | 'body' | 'label';
 export type NairaTone = 'ink' | 'muted' | 'green' | 'amber' | 'red' | 'white';
@@ -23,6 +23,7 @@ const TONE: Record<NairaTone, string> = {
 };
 
 type Props = Omit<TextProps, 'children'> & {
+  /** Whole kobo, like all money in the app (₦1 = 100). */
   amount: number;
   size?: NairaSize;
   tone?: NairaTone;
@@ -34,14 +35,14 @@ type Props = Omit<TextProps, 'children'> & {
 export function NairaText({ amount, size = 'body', tone = 'ink', kobo, className = '', ...rest }: Props) {
   return (
     <Text
-      accessibilityLabel={nairaForSpeech(amount)}
+      accessibilityLabel={speakKobo(amount)}
       className={`${SIZE[size]} ${TONE[tone]} ${className}`}
       // Money must never be clipped or wrapped mid-number; it shrinks a little on 320dp phones instead.
       numberOfLines={1}
       adjustsFontSizeToFit
       minimumFontScale={0.75}
       {...rest}>
-      {formatNaira(amount, { kobo })}
+      {formatKobo(amount, { kobo })}
     </Text>
   );
 }

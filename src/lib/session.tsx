@@ -11,6 +11,8 @@ type Session = {
   /** Staff mode switches on when the owner adds her first staff member. Off = owner-only mode (4 tabs). */
   staffMode: boolean;
   shopName: string;
+  /** Who is using the phone — matches a person in the shop data. */
+  personId: string;
   personName: string;
   setRole: (role: Role) => void;
   setStaffMode: (on: boolean) => void;
@@ -27,6 +29,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       role,
       staffMode,
       shopName: 'Ngozi Stores',
+      personId: role === 'owner' ? 'ngozi' : 'amaka',
       personName: role === 'owner' ? 'Ngozi' : 'Amaka',
       setRole,
       setStaffMode,

@@ -1,12 +1,12 @@
 import { Pressable, Text, View } from 'react-native';
 
-import { nairaForSpeech } from '@/lib/naira';
+import { speakKobo } from '@/lib/naira';
 
 import { NairaText } from './NairaText';
 
 type Props = {
   label: string;
-  /** A naira figure. Use `value` instead for counts like "128". */
+  /** Money in whole kobo. Use `value` instead for counts like "128". */
   amount?: number;
   value?: string;
   /** Solid green tile — the one figure that leads (e.g. today's Money made). */
@@ -25,7 +25,7 @@ export function StatTile({ label, amount, value, highlight = false, hint, size =
   const labelColour = highlight ? 'text-white' : 'text-ink-muted';
   const figureSize = size === 'lg' ? 'title' : 'heading';
 
-  const spoken = `${label}, ${amount !== undefined ? nairaForSpeech(amount) : (value ?? '')}${hint ? `. ${hint}` : ''}`;
+  const spoken = `${label}, ${amount !== undefined ? speakKobo(amount) : (value ?? '')}${hint ? `. ${hint}` : ''}`;
 
   const content = (
     <>

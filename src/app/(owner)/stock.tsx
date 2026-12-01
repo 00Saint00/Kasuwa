@@ -1,12 +1,98 @@
-import { PlaceholderScreen } from '@/components/navigation/PlaceholderScreen';
+/** Screen 9 — Stock tab: worth, search, filters, family-grouped list. */
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { FamilyHeader, StockRow } from '@/components/shop/ItemRow';
+import { Button, ChipGroup, EmptyState, SearchField, StatTile, useToast } from '@/components/ui';
+import { allMoneySpent, itemTitle, levelOf, notSellingIds } from '@/data/selectors';
+import { useNow, useShop } from '@/data/store';
+import { stockOnShelfWorth } from '@/domain';
+import { formatKobo } from '@/lib/naira';
+
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'low', label: 'Low' },
+  { value: 'out', label: 'Out' },
+  { value: 'not-selling', label: 'Not selling' },
+] as const;
+type Filter = (typeof FILTERS)[number]['value'];
 
 export default function StockScreen() {
+  const { data } = useShop();
+  const now = useNow();
+  const toast = useToast();
+  const params = useLocalSearchParams<{ filter?: Filter }>();
+  const [filter, setFilter] = useState<Filter>(params.filter ?? 'all');
+  const [query, setQuery] = useState('');
+
+  const notSelling = useMemo(() => notSellingIds(data, now), [data, now]);
+  const worth = stockOnShelfWorth(data.items);
+
+  const q = query.trim().toLowerCase();
+  const visible = data.items.filter((i) => {
+    if (q && !itemTitle(data, i).toLowerCase().includes(q)) return false;
+    const level = levelOf(i);
+    if (filter === 'low') return level === 'low' || level === 'out';
+    if (filter === 'out') return level === 'out';
+    if (filter === 'not-selling') return notSelling.has(i.id);
+    return true;
+  });
+  const groups = data.families
+    .map((f) => ({ family: f, items: visible.filter((i) => i.familyId === f.id) }))
+    .filter((g) => g.items.length > 0);
+
   return (
-    <PlaceholderScreen
-      title="Stock"
-      icon="stock"
-      screens="screens 9–14 and 45–49"
-      what="Your stock, add stock, product details and stock check"
-    />
+    <SafeAreaView edges={['top']} className="flex-1 bg-paper">
+      <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-baseline justify-between">
+          <Text accessibilityRole="header" className="font-display text-title text-ink">
+            Stock
+          </Text>
+          <Text className="font-body-semibold text-small text-ink-muted">
+            {data.items.length} items · {formatKobo(worth)}
+          </Text>
+        </View>
+
+        <View className="flex-row gap-3">
+          <StatTile size="sm" label="Money spent" amount={allMoneySpent(data)} />
+          <StatTile size="sm" label="Stock on shelf is worth" amount={worth} />
+        </View>
+
+        <SearchField value={query} onChangeText={setQuery} placeholder="Search stock" label="Search stock" />
+        <ChipGroup label="Show" options={FILTERS} value={filter} onChange={setFilter} />
+
+        {groups.length === 0 ? (
+          q ? (
+            <EmptyState
+              icon="search"
+              title={`Nothing matches “${query.trim()}”`}
+              message="Check the spelling, or add it as a new product in your stock."
+            />
+          ) : (
+            <EmptyState icon="check-circle" title="Nothing here" message="No items match this filter right now." />
+          )
+        ) : (
+          groups.map((g) => (
+            <View key={g.family.id} className="gap-2">
+              <FamilyHeader name={g.family.name} count={g.items.length} />
+              {g.items.map((i) => (
+                <StockRow
+                  key={i.id}
+                  title={i.name}
+                  pieces={i.pieces}
+                  level={levelOf(i)}
+                  subtitle={notSelling.has(i.id) ? 'Not sold in 2 weeks' : undefined}
+                  onPress={() => router.push({ pathname: '/product/[id]', params: { id: i.id } })}
+                />
+              ))}
+            </View>
+          ))
+        )}
+
+        <Button label="Add stock" icon="plus" className="mt-2" onPress={() => toast.show('Add stock is coming next')} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }

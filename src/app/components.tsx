@@ -30,6 +30,7 @@ import {
   TextField,
   useToast,
 } from '@/components/ui';
+import { naira } from '@/domain';
 
 const PERIODS = [
   { value: 'today', label: 'Today' },
@@ -71,7 +72,7 @@ export default function ComponentDemoScreen() {
   const [payment, setPayment] = useState<(typeof PAYMENTS)[number]['value'] | null>('cash');
   const [phone, setPhone] = useState('803 000 0000');
   const [shortPhone, setShortPhone] = useState('0803 00');
-  const [expense, setExpense] = useState<number | null>(3500);
+  const [expense, setExpense] = useState<number | null>(naira(3500));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const toast = useToast();
@@ -142,24 +143,24 @@ export default function ComponentDemoScreen() {
 
         <Section title="Naira text">
           <View className="gap-1 rounded-card border border-paper-line bg-paper-card p-card">
-            <NairaText amount={612000} size="display" />
-            <NairaText amount={94200} size="title" tone="green" />
-            <NairaText amount={-4500} size="heading" tone="red" />
-            <NairaText amount={12500} size="body" />
-            <NairaText amount={1250.5} size="label" tone="muted" />
+            <NairaText amount={naira(612000)} size="display" />
+            <NairaText amount={naira(94200)} size="title" tone="green" />
+            <NairaText amount={naira(-4500)} size="heading" tone="red" />
+            <NairaText amount={naira(12500)} size="body" />
+            <NairaText amount={naira(1250.5)} size="label" tone="muted" />
           </View>
         </Section>
 
         <Section title="Stat tiles">
           <View className="flex-row gap-3">
-            <StatTile label="Money made" amount={38500} highlight onPress={() => {}} />
-            <StatTile label="Profit" amount={9800} onPress={() => {}} />
+            <StatTile label="Money made" amount={naira(38500)} highlight onPress={() => {}} />
+            <StatTile label="Profit" amount={naira(9800)} onPress={() => {}} />
           </View>
           <View className="flex-row gap-3">
-            <StatTile size="sm" label="Shop expenses" amount={3200} onPress={() => {}} />
-            <StatTile size="sm" label="Money spent" amount={450000} onPress={() => {}} />
+            <StatTile size="sm" label="Shop expenses" amount={naira(3200)} onPress={() => {}} />
+            <StatTile size="sm" label="Money spent" amount={naira(450000)} onPress={() => {}} />
           </View>
-          <StatTile label="Stock on shelf is worth" amount={612000} hint="If you sell it all at your prices" />
+          <StatTile label="Stock on shelf is worth" amount={naira(612000)} hint="If you sell it all at your prices" />
           <View className="flex-row gap-3">
             <StatTile size="sm" label="Sold (30 days)" value="128" />
             <StatTile size="sm" label="Days with money missing" value="2" />

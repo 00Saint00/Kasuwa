@@ -39,3 +39,9 @@ export function nairaForSpeech(amount: number): string {
 export function koboToNaira(kobo: number): number {
   return kobo / 100;
 }
+
+/** App money is whole kobo; this formats it as naira: 1250000 → "₦12,500". */
+export const formatKobo = (kobo: number, opts?: Parameters<typeof formatNaira>[1]) => formatNaira(kobo / 100, opts);
+
+/** Screen-reader words for a kobo amount: 450000 → "4,500 naira". */
+export const speakKobo = (kobo: number) => nairaForSpeech(kobo / 100);

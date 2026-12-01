@@ -1,0 +1,90 @@
+/**
+ * The shapes the screens read. They mirror the planned Supabase tables (PLAN.md → Data model),
+ * so swapping sample data for the real database changes the store, not the screens.
+ * All money is whole kobo.
+ */
+import type { Kobo, Payment, PriceChangeReason } from '@/domain';
+
+export type StaffRole = 'owner' | 'manager' | 'salesperson';
+
+export type Person = { id: string; name: string; role: StaffRole; active: boolean };
+
+export type Family = { id: string; name: string };
+
+export type Item = {
+  id: string;
+  familyId: string;
+  /** Variant name, e.g. "Chicken 70g". */
+  name: string;
+  /** What a pack is called in this shop: carton, crate, pack, bag. */
+  packWord: string;
+  piecesPerPack: number;
+  /** Pieces on the shelf according to the records. Can go below 0 if sold offline before stock was added. */
+  pieces: number;
+  /** Weighted average buying price per piece. */
+  avgCost: Kobo;
+  /** Buying price per piece of the most recent batch. */
+  lastCost: Kobo;
+  sellingPrice: Kobo;
+  minPrice: Kobo | null;
+  lowStockLevel: number;
+};
+
+export type Batch = { id: string; itemId: string; pieces: number; totalCost: Kobo; at: Date; byId: string };
+
+export type SaleLineRecord = {
+  itemId: string;
+  qty: number;
+  listPrice: Kobo;
+  unitPrice: Kobo;
+  unitCost: Kobo;
+  priceChangeReason?: PriceChangeReason;
+};
+
+export type Sale = {
+  id: string;
+  at: Date;
+  staffId: string;
+  lines: SaleLineRecord[];
+  payments: Payment[];
+  voided: boolean;
+  voidReason?: string;
+  /** False while it's only on this phone. */
+  synced: boolean;
+};
+
+export const EXPENSE_CATEGORIES = [
+  { value: 'transport', label: 'Transport' },
+  { value: 'rent', label: 'Rent' },
+  { value: 'light-fuel', label: 'Light and fuel' },
+  { value: 'salary', label: 'Salary' },
+  { value: 'shop-supplies', label: 'Shop supplies' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]['value'];
+
+export type Expense = { id: string; amount: Kobo; category: ExpenseCategory; note?: string; at: Date };
+
+/** A day's handover result for one salesperson (computed by the handover rules once real data exists). */
+export type HandoverResult = {
+  staffId: string;
+  date: Date;
+  status: 'no-sales' | 'matches' | 'money-missing' | 'over';
+  moneyMissing: Kobo;
+};
+
+export type Shop = { name: string; ownerName: string; area: string };
+
+export type CartLine = { itemId: string; qty: number; unitPrice: Kobo; priceChangeReason?: PriceChangeReason };
+
+export type ShopData = {
+  shop: Shop;
+  people: Person[];
+  families: Family[];
+  items: Item[];
+  batches: Batch[];
+  sales: Sale[];
+  expenses: Expense[];
+  handovers: HandoverResult[];
+};

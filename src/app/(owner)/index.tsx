@@ -1,12 +1,123 @@
-import { PlaceholderScreen } from '@/components/navigation/PlaceholderScreen';
+/** Screen 6 — Home (owner). Every figure comes from the tested rules in src/domain. */
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
+import { homeFigures, itemTitle, levelOf, personName, topSellers } from '@/data/selectors';
+import { useNow, useShop } from '@/data/store';
+import { formatKobo } from '@/lib/naira';
+import { useSession } from '@/lib/session';
+import { greeting, periodStart, PERIOD_OPTIONS, relativeDay, type Period } from '@/lib/time';
+import { colors } from '@/theme';
+
+const PERIOD_WORDS: Record<Period, string> = { today: 'today', week: 'this week', month: 'this month', quarter: 'this quarter' };
 
 export default function HomeScreen() {
+  const { data } = useShop();
+  const { staffMode, personName: me } = useSession();
+  const now = useNow();
+  const toast = useToast();
+  const [period, setPeriod] = useState<Period>('today');
+
+  const figures = useMemo(() => homeFigures(data, period, now), [data, period, now]);
+  const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
+  const low = data.items.filter((i) => levelOf(i) !== 'ok');
+  const handovers = staffMode ? data.handovers.filter((h) => relativeDay(h.date, now) === 'Yesterday') : [];
+
   return (
-    <PlaceholderScreen
-      title="Home"
-      icon="home"
-      screens="screens 6–8"
-      what="Money made, profit and alerts for today, this week, month or quarter"
-    />
+    <SafeAreaView edges={['top']} className="flex-1 bg-paper">
+      <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-3">
+        <View className="flex-row items-center gap-3">
+          <View className="flex-1">
+            <Text className="font-body-semibold text-small text-ink-muted">
+              {greeting(now)}, {me}
+            </Text>
+            <Text accessibilityRole="header" className="font-display text-title text-ink">
+              {data.shop.name}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            onPress={() => toast.show('Notifications are coming next')}
+            className="h-tap w-tap items-center justify-center rounded-sm border border-paper-line bg-paper-card active:bg-paper-sunk">
+            <Icon name="bell" size={22} color={colors.ink.DEFAULT} />
+          </Pressable>
+        </View>
+
+        <PeriodTabs label="Show figures for" options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+
+        <View className="gap-3">
+          <View className="flex-row gap-3">
+            <StatTile label="Money made" amount={figures.moneyMade} highlight hint={`${figures.salesCount} sales ${PERIOD_WORDS[period]}`} />
+            <StatTile label="Profit" amount={figures.profit} hint="After buying price and expenses" />
+          </View>
+          <View className="flex-row gap-3">
+            <StatTile size="sm" label="Shop expenses" amount={figures.shopExpenses} />
+            <StatTile size="sm" label="Money spent on stock" amount={figures.moneySpent} />
+          </View>
+          <StatTile size="sm" label="Stock on shelf is worth" amount={figures.stockWorth} hint="If you sell it all at your prices" />
+        </View>
+
+        <View className="gap-2">
+          {low.length ? (
+            <StatusCard
+              tone="amber"
+              title={`${low.length} ${low.length === 1 ? 'item' : 'items'} running low or out`}
+              message={low.slice(0, 2).map((i) => itemTitle(data, i)).join(', ') + (low.length > 2 ? ` and ${low.length - 2} more` : '')}
+              onPress={() => router.navigate({ pathname: '/stock', params: { filter: 'low' } })}
+            />
+          ) : (
+            <StatusCard tone="green" title="All stock above your warning level" />
+          )}
+          {handovers.map((h) => (
+            <StatusCard
+              key={h.staffId}
+              tone={h.status === 'money-missing' ? 'red' : h.status === 'matches' ? 'green' : 'grey'}
+              title={
+                h.status === 'money-missing'
+                  ? `${personName(data, h.staffId)}: ${formatKobo(h.moneyMissing)} missing yesterday`
+                  : h.status === 'matches'
+                    ? `${personName(data, h.staffId)}: money matched yesterday`
+                    : `${personName(data, h.staffId)}: no sales yesterday`
+              }
+              onPress={h.status === 'money-missing' ? () => router.navigate('/staff') : undefined}
+            />
+          ))}
+        </View>
+
+        <Card title="Top sellers this week" aside="By pieces sold">
+          {top.length === 0 ? (
+            <Text className="font-body text-body text-ink-muted">No sales yet this week.</Text>
+          ) : (
+            top.map((t, i) => (
+              <View key={t.item.id} className="min-h-tap flex-row items-center gap-3">
+                <View className="h-8 w-8 items-center justify-center rounded-full bg-green-tint">
+                  <Text className="font-label text-label text-green-ink">{i + 1}</Text>
+                </View>
+                <Text className="flex-1 font-body-semibold text-body text-ink" numberOfLines={1}>
+                  {itemTitle(data, t.item)}
+                </Text>
+                <Text className="font-body text-small text-ink-muted">{t.qty} sold</Text>
+              </View>
+            ))
+          )}
+          <Button label="See all sales" variant="link" iconRight="chevron-right" onPress={() => router.navigate('/sales')} />
+        </Card>
+
+        <View className="flex-row gap-3">
+          <Button label="Record sale" icon="plus" fullWidth={false} onPress={() => router.push('/record-sale/find')} />
+          <Button
+            label="Add expense"
+            icon="receipt"
+            variant="secondary"
+            fullWidth={false}
+            onPress={() => toast.show('Add expense is coming next')}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

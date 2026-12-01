@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, TextInput, View, type TextInputProps } from 'react-native';
 
-import { formatNaira } from '@/lib/naira';
+import { formatKobo } from '@/lib/naira';
 import { colors } from '@/theme';
 
 import { Icon } from './Icon';
@@ -62,7 +62,7 @@ export function TextField({ label, helper, error, prefix, suffix, size = 'md', o
 }
 
 type NairaInputProps = Omit<FieldProps, 'value' | 'onChange' | 'onChangeText' | 'prefix' | 'keyboardType'> & {
-  /** Whole naira, or null when empty. */
+  /** Whole kobo (whole naira only — people type naira), or null when empty. */
   value: number | null;
   onChange: (value: number | null) => void;
 };
@@ -75,10 +75,10 @@ export function NairaInput({ value, onChange, ...rest }: NairaInputProps) {
       prefix="₦"
       keyboardType="number-pad"
       inputMode="numeric"
-      value={value === null ? '' : formatNaira(value, { symbol: false, kobo: 'never' })}
+      value={value === null ? '' : formatKobo(value, { symbol: false, kobo: 'never' })}
       onChangeText={(t) => {
         const digits = t.replace(/[^0-9]/g, '').slice(0, 10);
-        onChange(digits === '' ? null : parseInt(digits, 10));
+        onChange(digits === '' ? null : parseInt(digits, 10) * 100);
       }}
     />
   );
