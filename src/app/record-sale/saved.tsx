@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Icon, NairaText } from '@/components/ui';
 import { paymentText, saleTotalOf } from '@/data/selectors';
 import { useShop } from '@/data/store';
+import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 export default function SaleSavedScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data } = useShop();
+  const { role } = useSession();
   const sale = data.sales.find((s) => s.id === id);
 
   return (
@@ -34,7 +36,7 @@ export default function SaleSavedScreen() {
       </View>
       <View className="gap-2 pb-4">
         <Button label="Record another sale" icon="plus" onPress={() => router.replace('/record-sale/find')} />
-        <Button label="Back to home" variant="link" onPress={() => router.dismissAll()} />
+        <Button label="Back to home" variant="link" onPress={() => router.dismissTo(role === 'owner' ? '/' : '/today')} />
       </View>
     </SafeAreaView>
   );
