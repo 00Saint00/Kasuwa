@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import {
   checkPayments,
   checkSaleEdit,
+  weightedAverageCost,
   saleTotal,
   stockBack,
   type Kobo,
@@ -17,7 +18,7 @@ import {
 } from '@/domain';
 
 import { createSampleShop } from './sample';
-import type { CartLine, Handover, Sale, SaleLineRecord, ShopData } from './types';
+import type { CartLine, Expense, ExpenseCategory, Handover, Sale, SaleLineRecord, ShopData } from './types';
 
 type ShopStore = {
   data: ShopData;
@@ -39,6 +40,12 @@ type ShopStore = {
   sendHandover: (staffId: string, cash: Kobo, transfer: Kobo, note?: string) => Handover;
   /** The owner accepts or flags a handover, with an optional note. */
   decideHandover: (id: string, decision: 'accepted' | 'flagged', ownerNote?: string) => void;
+  /**
+   * Stock arrived: pieces go on the shelf, the buying price becomes the weighted average, and the money spent
+   * is recorded. A new selling price (if any) goes into the price history with the reason.
+   */
+  addStock: (input: { itemId: string; pieces: number; totalCost: Kobo; sellingPrice: Kobo; byId: string; why?: string }) => void;
+  addExpense: (input: { amount: Kobo; category: ExpenseCategory; note?: string; at: Date }) => Expense;
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
@@ -190,6 +197,48 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const addStock = useCallback(
+    (input: { itemId: string; pieces: number; totalCost: Kobo; sellingPrice: Kobo; byId: string; why?: string }) => {
+      const at = new Date();
+      setData((d) => {
+        const item = d.items.find((i) => i.id === input.itemId);
+        if (!item || input.pieces <= 0 || input.totalCost < 0) return d;
+        const priceChanged = input.sellingPrice !== item.sellingPrice;
+        return {
+          ...d,
+          batches: [
+            ...d.batches,
+            { id: `batch-${item.id}-${at.getTime()}`, itemId: item.id, pieces: input.pieces, totalCost: input.totalCost, at, byId: input.byId },
+          ],
+          items: d.items.map((i) =>
+            i.id === item.id
+              ? {
+                  ...i,
+                  pieces: i.pieces + input.pieces,
+                  avgCost: weightedAverageCost(i, { pieces: input.pieces, totalCost: input.totalCost }),
+                  lastCost: Math.round(input.totalCost / input.pieces),
+                  sellingPrice: input.sellingPrice,
+                }
+              : i,
+          ),
+          priceChanges: priceChanged
+            ? [
+                ...d.priceChanges,
+                { id: `price-${item.id}-${at.getTime()}`, itemId: item.id, at, byId: input.byId, from: item.sellingPrice, to: input.sellingPrice, why: input.why },
+              ]
+            : d.priceChanges,
+        };
+      });
+    },
+    [],
+  );
+
+  const addExpense = useCallback((input: { amount: Kobo; category: ExpenseCategory; note?: string; at: Date }): Expense => {
+    const expense: Expense = { id: `exp-${Date.now()}`, amount: input.amount, category: input.category, note: input.note?.trim() || undefined, at: input.at };
+    setData((d) => ({ ...d, expenses: [...d.expenses, expense] }));
+    return expense;
+  }, []);
+
   const value = useMemo<ShopStore>(
     () => ({
       data,
@@ -205,6 +254,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       declineVoidRequest,
       sendHandover,
       decideHandover,
+      addStock,
+      addExpense,
     }),
     [
       data,
@@ -220,6 +271,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       declineVoidRequest,
       sendHandover,
       decideHandover,
+      addStock,
+      addExpense,
     ],
   );
 

@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+
 import { DemoLink, PlaceholderScreen } from '@/components/navigation/PlaceholderScreen';
 import { Button, Card, StatusCard } from '@/components/ui';
 import { useSession } from '@/lib/session';
@@ -10,7 +12,8 @@ export default function MoreScreen() {
       title="More"
       icon="more"
       screens="screens 20–21 and 26–29"
-      what="Shop expenses, monthly summary, shop settings and help">
+      what="Monthly summary, shop settings and help">
+      <Button label="Shop expenses" variant="secondary" icon="receipt" onPress={() => router.push('/expenses')} />
       <Card title="Try the app shell">
         <StatusCard
           tone="grey"

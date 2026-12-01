@@ -31,6 +31,18 @@ export type Item = {
 
 export type Batch = { id: string; itemId: string; pieces: number; totalCost: Kobo; at: Date; byId: string };
 
+/** Price history: every change to an item's selling price, and why (e.g. the buying price went up). */
+export type PriceChange = {
+  id: string;
+  itemId: string;
+  at: Date;
+  byId: string;
+  from: Kobo;
+  to: Kobo;
+  /** "Cost went up (₦230 → ₦280)" when it came from Add stock. */
+  why?: string;
+};
+
 export type SaleLineRecord = {
   itemId: string;
   qty: number;
@@ -109,4 +121,5 @@ export type ShopData = {
   sales: Sale[];
   expenses: Expense[];
   handovers: Handover[];
+  priceChanges: PriceChange[];
 };

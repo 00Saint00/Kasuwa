@@ -56,7 +56,7 @@ export default function HomeScreen() {
             <StatTile label="Profit" amount={figures.profit} hint="After buying price and expenses" />
           </View>
           <View className="flex-row gap-3">
-            <StatTile size="sm" label="Shop expenses" amount={figures.shopExpenses} />
+            <StatTile size="sm" label="Shop expenses" amount={figures.shopExpenses} onPress={() => router.push('/expenses')} />
             <StatTile size="sm" label="Money spent on stock" amount={figures.moneySpent} />
           </View>
           <StatTile size="sm" label="Stock on shelf is worth" amount={figures.stockWorth} hint="If you sell it all at your prices" />
@@ -120,7 +120,7 @@ export default function HomeScreen() {
             icon="receipt"
             variant="secondary"
             fullWidth={false}
-            onPress={() => toast.show('Add expense is coming next')}
+            onPress={() => router.push('/add-expense')}
           />
         </View>
       </ScrollView>

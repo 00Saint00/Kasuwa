@@ -1,5 +1,5 @@
 /** Screen 10 — Product detail (owner and managers only: shows the buying price). */
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { useNow, useShop } from '@/data/store';
 import { describePieces } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
-import { daysAgo, formatTime, relativeDay } from '@/lib/time';
+import { daysAgo, formatDate, formatTime, relativeDay } from '@/lib/time';
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,6 +19,7 @@ export default function ProductScreen() {
   const now = useNow();
   const toast = useToast();
   const item = findItem(data, id);
+  const history = data.priceChanges.filter((p) => p.itemId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
 
   if (role !== 'owner') {
     return (
@@ -109,8 +110,21 @@ export default function ProductScreen() {
           )}
         </Card>
 
+        {history.length ? (
+          <Card title="Price history">
+            {history.map((p) => (
+              <View key={p.id} className="gap-0.5">
+                <Text className="font-body-semibold text-body text-ink">
+                  {formatDate(p.at)} · Selling price {formatKobo(p.from)} → {formatKobo(p.to)}
+                </Text>
+                {p.why ? <Text className="font-body text-small text-ink-muted">{p.why}</Text> : null}
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
         <View className="flex-row gap-3">
-          <Button label="Add stock" fullWidth={false} onPress={() => toast.show('Add stock is coming next')} />
+          <Button label="Add stock" fullWidth={false} onPress={() => router.push({ pathname: '/add-stock/[id]', params: { id: item.id } })} />
           <Button label="Edit prices" variant="secondary" fullWidth={false} onPress={() => toast.show('Edit prices is coming next')} />
         </View>
       </ScrollView>

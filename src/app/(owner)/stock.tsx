@@ -5,7 +5,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FamilyHeader, StockRow } from '@/components/shop/ItemRow';
-import { Button, ChipGroup, EmptyState, SearchField, StatTile, useToast } from '@/components/ui';
+import { Button, ChipGroup, EmptyState, SearchField, StatTile } from '@/components/ui';
 import { allMoneySpent, itemTitle, levelOf, notSellingIds } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { stockOnShelfWorth } from '@/domain';
@@ -22,7 +22,6 @@ type Filter = (typeof FILTERS)[number]['value'];
 export default function StockScreen() {
   const { data } = useShop();
   const now = useNow();
-  const toast = useToast();
   const params = useLocalSearchParams<{ filter?: Filter }>();
   const [filter, setFilter] = useState<Filter>(params.filter ?? 'all');
   const [query, setQuery] = useState('');
@@ -91,7 +90,7 @@ export default function StockScreen() {
           ))
         )}
 
-        <Button label="Add stock" icon="plus" className="mt-2" onPress={() => toast.show('Add stock is coming next')} />
+        <Button label="Add stock" icon="plus" className="mt-2" onPress={() => router.push('/add-stock/find')} />
       </ScrollView>
     </SafeAreaView>
   );

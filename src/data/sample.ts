@@ -191,5 +191,6 @@ export function createSampleShop(now: Date): ShopData {
     sales,
     expenses,
     handovers,
+    priceChanges: [],
   };
 }
