@@ -9,9 +9,11 @@ Designs (source of truth for the look): [designs/](designs/).
 
 1. **Split payments.** A sale can have several payment lines (cash / transfer / POS). `sales.payment_type`
    becomes a `sale_payments` table. Confirm is disabled until the lines add up to the total.
-2. **Staff price changes.** Staff can change a price with a reason (Bargained, Regular customer, Bought many,
-   Damaged item, Other). Above the owner's minimum the reason is optional; below it the reason is required and
-   the owner sees it (Price changes list, sale detail, handover).
+2. **Staff price changes, no lowest price.** There is no minimum or "lowest price" per item. Whenever a
+   salesperson lowers a price they must pick a reason (Bargained, Regular customer, Bought many, Damaged item,
+   Other), and the owner sees every change with how much less it came to (Price changes list, sale detail,
+   handover). Owners can change prices without a reason; selling below the buying price warns the owner.
+   Raising a price needs no reason.
 3. **Plain wording** for older users: "Buying price", "Selling price", "Money spent", "Money made", "Profit",
    "Stock on shelf is worth", "Money missing". Never "short", "cost of goods", "If all sells" or "Spent on stock".
 4. **Each sale line stores selling price AND cost at the time of sale.** Profit uses weighted average cost.
@@ -48,7 +50,7 @@ totals or other staff's data — enforced in Supabase (RLS + staff views without
 ## MVP
 
 1. Stock entry — type-ahead over a 300–500 item starter catalogue; families → variants; carton/pack → pieces.
-2. Record a sale — search own stock, tap variant, quantity, price fills in; flagged below minimum; offline.
+2. Record a sale — search own stock, tap variant, quantity, price fills in; staff price cuts need a reason; offline.
 3. Shop expenses — Transport, Rent, Light and fuel, Salary, Shop supplies, Other.
 4. Home dashboard — Today / Week / Month / Quarter; tap any figure for its breakdown.
 5. Best and slow sellers — per variant, by family, stock not selling in naira.

@@ -25,24 +25,23 @@ const families: Family[] = [
   { id: 'milo', name: 'Milo' },
 ];
 
-type Seed = Omit<Item, 'avgCost' | 'lastCost' | 'sellingPrice' | 'minPrice'> & {
+type Seed = Omit<Item, 'avgCost' | 'lastCost' | 'sellingPrice'> & {
   cost: number;
   sell: number;
-  min: number | null;
   /** How many of this sell on a typical day. */
   perDay: number;
 };
 
 const seeds: Seed[] = [
-  { id: 'indomie-chicken', familyId: 'indomie', name: 'Chicken 70g', packWord: 'carton', piecesPerPack: 40, pieces: 32, cost: 230, sell: 300, min: 280, lowStockLevel: 10, perDay: 18 },
-  { id: 'indomie-onion', familyId: 'indomie', name: 'Onion Chicken 70g', packWord: 'carton', piecesPerPack: 40, pieces: 8, cost: 230, sell: 300, min: 280, lowStockLevel: 10, perDay: 6 },
-  { id: 'indomie-belle-full', familyId: 'indomie', name: 'Belle-Full 120g', packWord: 'carton', piecesPerPack: 24, pieces: 15, cost: 350, sell: 450, min: 420, lowStockLevel: 10, perDay: 3 },
-  { id: 'peak-sachet', familyId: 'peak', name: 'Sachet', packWord: 'pack', piecesPerPack: 12, pieces: 140, cost: 250, sell: 300, min: 280, lowStockLevel: 24, perDay: 14 },
-  { id: 'peak-tin', familyId: 'peak', name: 'Tin 400g', packWord: 'carton', piecesPerPack: 12, pieces: 2, cost: 900, sell: 1_100, min: 1_050, lowStockLevel: 5, perDay: 0 },
-  { id: 'coke-50cl', familyId: 'coke', name: '50cl', packWord: 'crate', piecesPerPack: 12, pieces: 48, cost: 250, sell: 350, min: 320, lowStockLevel: 12, perDay: 10 },
-  { id: 'coke-1l', familyId: 'coke', name: '1L', packWord: 'crate', piecesPerPack: 12, pieces: 0, cost: 600, sell: 800, min: 750, lowStockLevel: 6, perDay: 2 },
-  { id: 'semovita-2kg', familyId: 'golden-penny', name: 'Semovita 2kg', packWord: 'bag', piecesPerPack: 1, pieces: 9, cost: 2_900, sell: 3_400, min: 3_200, lowStockLevel: 3, perDay: 1 },
-  { id: 'milo-400g', familyId: 'milo', name: 'Milo 400g', packWord: 'carton', piecesPerPack: 12, pieces: 20, cost: 2_100, sell: 2_600, min: 2_450, lowStockLevel: 4, perDay: 1 },
+  { id: 'indomie-chicken', familyId: 'indomie', name: 'Chicken 70g', packWord: 'carton', piecesPerPack: 40, pieces: 32, cost: 230, sell: 300, lowStockLevel: 10, perDay: 18 },
+  { id: 'indomie-onion', familyId: 'indomie', name: 'Onion Chicken 70g', packWord: 'carton', piecesPerPack: 40, pieces: 8, cost: 230, sell: 300, lowStockLevel: 10, perDay: 6 },
+  { id: 'indomie-belle-full', familyId: 'indomie', name: 'Belle-Full 120g', packWord: 'carton', piecesPerPack: 24, pieces: 15, cost: 350, sell: 450, lowStockLevel: 10, perDay: 3 },
+  { id: 'peak-sachet', familyId: 'peak', name: 'Sachet', packWord: 'pack', piecesPerPack: 12, pieces: 140, cost: 250, sell: 300, lowStockLevel: 24, perDay: 14 },
+  { id: 'peak-tin', familyId: 'peak', name: 'Tin 400g', packWord: 'carton', piecesPerPack: 12, pieces: 2, cost: 900, sell: 1_100, lowStockLevel: 5, perDay: 0 },
+  { id: 'coke-50cl', familyId: 'coke', name: '50cl', packWord: 'crate', piecesPerPack: 12, pieces: 48, cost: 250, sell: 350, lowStockLevel: 12, perDay: 10 },
+  { id: 'coke-1l', familyId: 'coke', name: '1L', packWord: 'crate', piecesPerPack: 12, pieces: 0, cost: 600, sell: 800, lowStockLevel: 6, perDay: 2 },
+  { id: 'semovita-2kg', familyId: 'golden-penny', name: 'Semovita 2kg', packWord: 'bag', piecesPerPack: 1, pieces: 9, cost: 2_900, sell: 3_400, lowStockLevel: 3, perDay: 1 },
+  { id: 'milo-400g', familyId: 'milo', name: 'Milo 400g', packWord: 'carton', piecesPerPack: 12, pieces: 20, cost: 2_100, sell: 2_600, lowStockLevel: 4, perDay: 1 },
 ];
 
 /** Small seeded random number generator (mulberry32), so the sample looks the same on every run. */
@@ -62,12 +61,11 @@ export function createSampleShop(now: Date): ShopData {
   const pick = <T,>(list: readonly T[]) => list[Math.floor(rand() * list.length)];
   const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
 
-  const items: Item[] = seeds.map(({ cost, sell, min, perDay: _perDay, ...rest }) => ({
+  const items: Item[] = seeds.map(({ cost, sell, perDay: _perDay, ...rest }) => ({
     ...rest,
     avgCost: naira(cost),
     lastCost: naira(cost),
     sellingPrice: naira(sell),
-    minPrice: min === null ? null : naira(min),
   }));
 
   // Stock arrives every week or so; one carton of Indomie came in on Monday at the old price.

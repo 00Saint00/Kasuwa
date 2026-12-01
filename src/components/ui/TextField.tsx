@@ -14,7 +14,7 @@ type FieldProps = Omit<TextInputProps, 'style'> & {
   error?: string;
   /** Fixed text inside the field, before the input — "+234", "₦". */
   prefix?: string;
-  /** Small text at the right inside the field — "Lowest ₦280", "how it is sold in the shop". */
+  /** Small text at the right inside the field — "per piece", "how it is sold in the shop". */
   suffix?: string;
   /** "lg" for the big amount fields (Add expense, Change price). */
   size?: 'md' | 'lg';

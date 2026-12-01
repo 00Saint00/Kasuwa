@@ -74,21 +74,9 @@ export const payAllWith = (total: Kobo, method: PaymentMethod): Payment[] => [{ 
 
 /* ---------- Price changes at the till ---------- */
 
-export type MinimumPriceRule =
-  /** Each item's own minimum price (shop settings: "Use each item's minimum price"). */
-  | { kind: 'item-minimum' }
-  /** "No more than 10% off" the selling price. */
-  | { kind: 'max-percent-off'; percent: number };
-
-/** The lowest price allowed without the owner being flagged. */
-export function lowestAllowedPrice(listPrice: Kobo, itemMinPrice: Kobo | null, rule: MinimumPriceRule): Kobo {
-  if (rule.kind === 'max-percent-off') return Math.ceil((listPrice * (100 - rule.percent)) / 100);
-  return itemMinPrice ?? listPrice;
-}
-
 export type PriceChangeCheck = {
-  kind: 'unchanged' | 'raised' | 'lowered' | 'below-minimum';
-  /** Below the owner's minimum the reason is required; otherwise optional. */
+  kind: 'unchanged' | 'raised' | 'lowered';
+  /** A salesperson lowering a price must say why. Owners never have to. */
   reasonRequired: boolean;
   /** The owner sees it flagged (sale detail, price changes list, handover). */
   flagForOwner: boolean;
@@ -97,18 +85,18 @@ export type PriceChangeCheck = {
 };
 
 /**
- * Staff may change a price with a reason; below the owner's minimum the reason is required and the owner sees it.
- * Owners can always change prices. Staff only when the shop allows it ("Let staff change prices").
+ * There is no "lowest price". Any price a salesperson lowers needs a reason, and the owner sees every one,
+ * with how much less than the owner's price it came to. Owners can change prices freely (a reason is optional).
+ * Raising a price never needs a reason. Staff can only change prices when the shop allows it.
  */
 export function checkPriceChange(input: {
   listPrice: Kobo;
-  lowestAllowed: Kobo;
   newPrice: Kobo;
   reason?: PriceChangeReason | null;
   byOwner: boolean;
   staffMayChangePrices: boolean;
 }): PriceChangeCheck {
-  const { listPrice, lowestAllowed, newPrice, reason, byOwner, staffMayChangePrices } = input;
+  const { listPrice, newPrice, reason, byOwner, staffMayChangePrices } = input;
 
   if (!byOwner && !staffMayChangePrices && newPrice !== listPrice)
     return { kind: 'unchanged', reasonRequired: false, flagForOwner: false, canSave: false, problem: 'not-allowed' };
@@ -118,11 +106,11 @@ export function checkPriceChange(input: {
   if (newPrice === listPrice) return { kind: 'unchanged', reasonRequired: false, flagForOwner: false, canSave: true };
   if (newPrice > listPrice) return { kind: 'raised', reasonRequired: false, flagForOwner: false, canSave: true };
 
-  if (newPrice >= lowestAllowed) return { kind: 'lowered', reasonRequired: false, flagForOwner: false, canSave: true };
+  if (byOwner) return { kind: 'lowered', reasonRequired: false, flagForOwner: false, canSave: true };
 
   const hasReason = Boolean(reason);
   return {
-    kind: 'below-minimum',
+    kind: 'lowered',
     reasonRequired: true,
     flagForOwner: true,
     canSave: hasReason,

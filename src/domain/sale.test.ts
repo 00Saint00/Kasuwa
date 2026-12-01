@@ -10,7 +10,6 @@ import {
   checkPriceChange,
   discountSummary,
   fillRemaining,
-  lowestAllowedPrice,
   payAllWith,
   saleTotal,
   shelfWarning,
@@ -89,33 +88,39 @@ describe('split payments', () => {
 });
 
 describe('price changes', () => {
-  const base = { listPrice: naira(300), lowestAllowed: naira(280), byOwner: false, staffMayChangePrices: true };
+  const base = { listPrice: naira(300), byOwner: false, staffMayChangePrices: true };
 
-  test('₦290 is above the ₦280 minimum: reason optional, owner not flagged (screen 52)', () => {
+  test('a salesperson lowering any amount must give a reason, and the owner sees it (screen 53)', () => {
     const r = checkPriceChange({ ...base, newPrice: naira(290) });
-    assert.deepEqual(r, { kind: 'lowered', reasonRequired: false, flagForOwner: false, canSave: true });
-  });
-
-  test('₦250 is below the minimum: reason required, Save disabled until chosen (screen 53)', () => {
-    const r = checkPriceChange({ ...base, newPrice: naira(250) });
-    assert.equal(r.kind, 'below-minimum');
+    assert.equal(r.kind, 'lowered');
     assert.equal(r.reasonRequired, true);
+    assert.equal(r.flagForOwner, true);
     assert.equal(r.canSave, false);
     assert.equal(r.problem, 'choose-a-reason');
   });
 
-  test('below the minimum with a reason saves and the owner sees it', () => {
+  test('with a reason the lowered price saves', () => {
     const r = checkPriceChange({ ...base, newPrice: naira(250), reason: 'bargained' });
-    assert.equal(r.canSave, true);
-    assert.equal(r.flagForOwner, true);
+    assert.deepEqual(r, { kind: 'lowered', reasonRequired: true, flagForOwner: true, canSave: true, problem: undefined });
   });
 
-  test('exactly the minimum is allowed without a reason', () => {
-    assert.equal(checkPriceChange({ ...base, newPrice: naira(280) }).reasonRequired, false);
+  test('the owner can lower a price without a reason and is not flagged', () => {
+    assert.deepEqual(checkPriceChange({ ...base, byOwner: true, newPrice: naira(250) }), {
+      kind: 'lowered',
+      reasonRequired: false,
+      flagForOwner: false,
+      canSave: true,
+    });
   });
 
   test('raising a price is fine and not flagged', () => {
-    assert.equal(checkPriceChange({ ...base, newPrice: naira(320) }).kind, 'raised');
+    const r = checkPriceChange({ ...base, newPrice: naira(320) });
+    assert.equal(r.kind, 'raised');
+    assert.equal(r.canSave, true);
+  });
+
+  test("the owner's price needs nothing", () => {
+    assert.equal(checkPriceChange({ ...base, newPrice: naira(300) }).canSave, true);
   });
 
   test('staff cannot change prices when the shop has turned it off; owners always can', () => {
@@ -129,12 +134,6 @@ describe('price changes', () => {
   test('zero or part-kobo prices are refused', () => {
     assert.equal(checkPriceChange({ ...base, newPrice: 0 }).problem, 'not-a-price');
     assert.equal(checkPriceChange({ ...base, newPrice: 290.5 }).problem, 'not-a-price');
-  });
-
-  test('lowest allowed price: item minimum, or "no more than 10% off" (screen 27)', () => {
-    assert.equal(lowestAllowedPrice(naira(300), naira(280), { kind: 'item-minimum' }), naira(280));
-    assert.equal(lowestAllowedPrice(naira(300), null, { kind: 'item-minimum' }), naira(300));
-    assert.equal(lowestAllowedPrice(naira(300), naira(280), { kind: 'max-percent-off', percent: 10 }), naira(270));
   });
 
   test('"less than your prices" counts only discounts, per piece sold', () => {

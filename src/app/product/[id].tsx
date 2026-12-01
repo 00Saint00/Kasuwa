@@ -85,10 +85,7 @@ export default function ProductScreen() {
           <StatTile size="sm" label="Buying price" value={`${formatKobo(item.avgCost)} each`} />
           <StatTile size="sm" label="Selling price" value={`${formatKobo(item.sellingPrice)} each`} />
         </View>
-        <View className="flex-row gap-3">
-          <StatTile size="sm" label="Lowest price" value={item.minPrice ? formatKobo(item.minPrice) : 'Not set'} />
-          <StatTile size="sm" label="Stock on shelf is worth" amount={Math.max(item.pieces, 0) * item.sellingPrice} />
-        </View>
+        <StatTile size="sm" label="Stock on shelf is worth" amount={Math.max(item.pieces, 0) * item.sellingPrice} />
         <View className="flex-row gap-3">
           <StatTile size="sm" label="Warn me at" value={`${item.lowStockLevel} pieces`} />
           <StatTile size="sm" label="Sold (30 days)" value={String(sold30)} />

@@ -26,7 +26,6 @@ export type Item = {
   /** Buying price per piece of the most recent batch. */
   lastCost: Kobo;
   sellingPrice: Kobo;
-  minPrice: Kobo | null;
   lowStockLevel: number;
 };
 

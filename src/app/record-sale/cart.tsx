@@ -28,9 +28,9 @@ import {
   checkPayments,
   checkPriceChange,
   fillRemaining,
-  lowestAllowedPrice,
   payAllWith,
   saleTotal,
+  sellingBelowCost,
   shelfWarning,
   type Kobo,
   type Payment,
@@ -96,11 +96,11 @@ export default function CartScreen() {
         {cart.map((line) => {
           const item = findItem(data, line.itemId);
           if (!item) return null;
-          const lowest = lowestAllowedPrice(item.sellingPrice, item.minPrice, { kind: 'item-minimum' });
           const changed = line.unitPrice !== item.sellingPrice;
+          const lowered = line.unitPrice < item.sellingPrice;
           const shelf = shelfWarning(line.qty, item.pieces);
           return (
-            <Card key={line.itemId} className={line.unitPrice < lowest ? 'border-2 border-amber' : ''}>
+            <Card key={line.itemId} className={lowered ? 'border-2 border-amber' : ''}>
               <View className="flex-row items-center gap-2">
                 <Text className="flex-1 font-label text-label text-ink">{itemTitle(data, item)}</Text>
                 <QuantityStepper value={line.qty} onChange={(q) => setCartQty(line.itemId, q)} label={`How many ${itemTitle(data, item)}`} />
@@ -121,9 +121,6 @@ export default function CartScreen() {
                 <Text className="self-start rounded-full bg-amber-tint px-2 py-0.5 font-label text-caption text-amber-ink">
                   {reasonLabel(line.priceChangeReason)}
                 </Text>
-              ) : null}
-              {line.unitPrice < lowest ? (
-                <StatusCard tone="amber" title="Below the shop's lowest price" message="The owner will see this." />
               ) : null}
               {shelf.warn ? (
                 <StatusCard
@@ -188,7 +185,7 @@ export default function CartScreen() {
   );
 }
 
-/** Screens 52–53: change price. Below the lowest price a reason is required and the owner sees it. */
+/** Screens 52–53: change price. A salesperson lowering a price must give a reason, and the owner sees it. */
 function PriceSheet({
   line,
   byOwner,
@@ -205,10 +202,8 @@ function PriceSheet({
   const [price, setPrice] = useState<Kobo | null>(line.unitPrice);
   const [reason, setReason] = useState<PriceChangeReason | null>(line.priceChangeReason ?? null);
 
-  const lowest = lowestAllowedPrice(item.sellingPrice, item.minPrice, { kind: 'item-minimum' });
   const check = checkPriceChange({
     listPrice: item.sellingPrice,
-    lowestAllowed: lowest,
     newPrice: price ?? 0,
     reason,
     byOwner,
@@ -217,9 +212,20 @@ function PriceSheet({
 
   return (
     <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(item.sellingPrice)}`}>
-      <NairaInput label={itemTitle(data, item)} size="lg" value={price} onChange={setPrice} suffix={`Lowest ${formatKobo(lowest)}`} autoFocus />
-      {check.kind === 'below-minimum' ? (
-        <StatusCard tone="amber" title="Below the shop's lowest price" message="The owner will see this." />
+      <NairaInput label={itemTitle(data, item)} size="lg" value={price} onChange={setPrice} autoFocus />
+      {check.flagForOwner && price ? (
+        <StatusCard
+          tone="amber"
+          title={`${formatKobo((item.sellingPrice - price) * line.qty)} less than the owner's price`}
+          message="The owner will see this price change and your reason."
+        />
+      ) : null}
+      {byOwner && price && sellingBelowCost(price, item.avgCost).below ? (
+        <StatusCard
+          tone="red"
+          title={`Less than you paid (${formatKobo(item.avgCost)})`}
+          message={`You lose ${formatKobo(sellingBelowCost(price, item.avgCost).lossPerPiece)} on each one.`}
+        />
       ) : null}
       <View className="flex-row items-baseline justify-between">
         <Text className="font-label text-label text-ink">Reason {check.reasonRequired ? '(required)' : '(optional)'}</Text>
