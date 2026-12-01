@@ -23,6 +23,8 @@ Designs (source of truth for the look): [designs/](designs/).
    of day, with a reason; stock moves by the difference. New items are a new sale. Every fix keeps the old
    version and the owner sees who, when, why and what changed ("Edited" in the Sales log). Staff can't delete:
    they ask the owner to void, the request shows on the owner's Home, and only the owner voids.
+   Once the end of day is sent, those sales are locked for the salesperson and the owner can't unlock them;
+   the owner fixes any later mistake themselves (logged). Revisit an "unlock" only if real users ask for it.
 5. **Staff joining.** Staff can join from their own phone with the number the owner added (OTP), or log in with
    a 4-digit PIN on a shared phone.
 
