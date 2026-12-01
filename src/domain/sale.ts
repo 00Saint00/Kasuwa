@@ -136,3 +136,10 @@ export function discountSummary(lines: readonly SaleLine[]): { changes: number; 
 export function shelfWarning(qty: number, piecesLeft: number): { warn: boolean; piecesLeft: number } {
   return { warn: qty > piecesLeft, piecesLeft: Math.max(piecesLeft, 0) };
 }
+
+/** How much came in by each method across some sales: { cash, transfer, pos }. */
+export function soldByMethod(sales: readonly { payments: readonly Payment[] }[]): Record<PaymentMethod, Kobo> {
+  const out: Record<PaymentMethod, Kobo> = { cash: 0, transfer: 0, pos: 0 };
+  for (const s of sales) for (const p of s.payments) out[p.method] += p.amount;
+  return out;
+}

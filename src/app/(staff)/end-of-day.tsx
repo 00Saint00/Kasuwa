@@ -1,12 +1,214 @@
-import { PlaceholderScreen } from '@/components/navigation/PlaceholderScreen';
+/**
+ * Screens 31–32 — End of day. A cash handover, never a sales target. The salesperson counts the cash, checks the
+ * transfers that reached the shop, and sends it to the owner. Those sales then lock for them.
+ * They can keep selling after sending; the next handover covers only the newer sales.
+ */
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, Card, EmptyState, Icon, NairaInput, NairaText, StatusCard, TextField } from '@/components/ui';
+import { handoversToday, handoverSummary, itemsSold, notHandedOver, saleTotalOf, keptSales } from '@/data/selectors';
+import { useNow, useShop } from '@/data/store';
+import { checkMyDay, soldByMethod, sum, type Kobo, type MyDayCheck } from '@/domain';
+import { formatKobo } from '@/lib/naira';
+import { useSession } from '@/lib/session';
+import { formatDay, formatTime } from '@/lib/time';
+import { colors } from '@/theme';
+
+function Row({ label, amount, bold }: { label: string; amount: Kobo; bold?: boolean }) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className={`flex-1 font-body text-body ${bold ? 'font-label text-ink' : 'text-ink-muted'}`}>{label}</Text>
+      <NairaText amount={amount} size="label" />
+    </View>
+  );
+}
+
+/** The live line under the fields: matches, less or more. */
+function MyDayStatus({ check, sent = false }: { check: MyDayCheck; sent?: boolean }) {
+  if (check.status === 'matches' || check.status === 'no-sales') {
+    return (
+      <StatusCard
+        tone="green"
+        title="Matches your sales"
+        message={`Cash ${formatKobo(check.cash.handedOver)} of ${formatKobo(check.cash.sold)} · Transfer ${formatKobo(check.transfer.received)} of ${formatKobo(check.transfer.sold)}`}
+      />
+    );
+  }
+  if (check.difference === 0) {
+    return (
+      <StatusCard
+        tone="amber"
+        title="Cash and transfer don't match"
+        message={`Cash ${formatKobo(check.cash.handedOver)} of ${formatKobo(check.cash.sold)} · Transfer ${formatKobo(check.transfer.received)} of ${formatKobo(check.transfer.sold)}. Check how each customer paid.`}
+      />
+    );
+  }
+  return check.status === 'less' ? (
+    <StatusCard
+      tone="red"
+      title={`${formatKobo(-check.difference)} less than your sales`}
+      message={sent ? 'The owner will see this.' : "Count again. If it's still less, add a note for the owner."}
+    />
+  ) : (
+    <StatusCard
+      tone="amber"
+      title={`${formatKobo(check.difference)} more than your sales`}
+      message={sent ? 'The owner will see this.' : 'Did you forget to record a sale? Add a note for the owner.'}
+    />
+  );
+}
 
 export default function EndOfDayScreen() {
+  const { data, sendHandover } = useShop();
+  const { personId } = useSession();
+  const now = useNow();
+  const owner = data.shop.ownerName.split(' ')[0];
+
+  const pending = notHandedOver(data, personId, now);
+  const kept = keptSales(pending);
+  const sold = soldByMethod(kept);
+  const sent = handoversToday(data, personId, now);
+  const lastSent = sent.at(-1);
+
+  const [cash, setCash] = useState<Kobo | null>(null);
+  const [transfer, setTransfer] = useState<Kobo | null>(sold.transfer === 0 ? 0 : null);
+  const [note, setNote] = useState('');
+
+  const header = (
+    <View className="flex-row items-baseline justify-between">
+      <Text accessibilityRole="header" className="font-display text-title text-ink">
+        End of day
+      </Text>
+      <Text className="font-body-semibold text-small text-ink-muted">{formatDay(now)}</Text>
+    </View>
+  );
+
+  // Nothing waiting to hand over: show what was sent, or "No sales today".
+  if (kept.length === 0) {
+    if (lastSent) {
+      const summary = handoverSummary(data, lastSent);
+      return (
+        <SafeAreaView edges={['top']} className="flex-1 bg-paper">
+          <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3">
+            <View className="items-center gap-2 pt-6" accessibilityLiveRegion="polite">
+              <View className="h-24 w-24 items-center justify-center rounded-full bg-green-tint">
+                <Icon name="check-circle" size={48} color={colors.green.ink} />
+              </View>
+              <Text accessibilityRole="header" className="font-display text-title text-ink">
+                Handover sent
+              </Text>
+              <Text className="font-body-semibold text-body text-green-ink">
+                Sent to {owner} at {formatTime(lastSent.at)}
+              </Text>
+            </View>
+            <Card>
+              <Row label="Sales" amount={sum(keptSales(summary.sales).map(saleTotalOf))} />
+              <Row label="Cash handed over" amount={lastSent.cash} />
+              <Row label="Transfers received" amount={lastSent.transfer} />
+              {summary.sold.pos ? <Row label="POS (straight to the shop's account)" amount={summary.sold.pos} /> : null}
+            </Card>
+            <MyDayStatus check={summary.mine} sent />
+            {lastSent.decision !== 'waiting' ? (
+              <StatusCard
+                tone={lastSent.decision === 'accepted' ? 'green' : 'amber'}
+                title={lastSent.decision === 'accepted' ? `${owner} accepted it` : `${owner} wants to talk about it`}
+                message={lastSent.ownerNote}
+              />
+            ) : null}
+            <View className="flex-1" />
+            <Button label="Back to Today" onPress={() => router.navigate('/today')} />
+            <Text className="text-center font-body text-small text-ink-muted">
+              You can still record sales. Send end of day again before you go home.
+            </Text>
+          </ScrollView>
+        </SafeAreaView>
+      );
+    }
+    return (
+      <SafeAreaView edges={['top']} className="flex-1 bg-paper">
+        <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3">
+          {header}
+          <EmptyState icon="minus" title="No sales today" message={`Nothing to hand over. ${owner} does not need a message today.`} />
+          <View className="flex-1" />
+          <Button label="Back to Today" onPress={() => router.navigate('/today')} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  const ready = cash !== null && transfer !== null;
+  const check = ready ? checkMyDay(sold, { cash, transfer }) : null;
+  const send = () => {
+    if (cash === null || transfer === null) return;
+    sendHandover(personId, cash, transfer, note);
+    setCash(null);
+    setNote('');
+  };
+
   return (
-    <PlaceholderScreen
-      title="End of day"
-      icon="end-of-day"
-      screens="screens 31–32"
-      what="Hand over the cash and transfers for what you sold today"
-    />
+    <SafeAreaView edges={['top']} className="flex-1 bg-paper">
+      <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
+        {header}
+        {lastSent ? (
+          <StatusCard
+            tone="grey"
+            icon="info"
+            title={`You sent ${formatKobo(lastSent.cash + lastSent.transfer)} at ${formatTime(lastSent.at)}`}
+            message="This covers only the sales you made after that."
+          />
+        ) : null}
+
+        <Card title="What you sold">
+          {itemsSold(data, kept).map((row) => (
+            <Row key={row.itemId} label={`${row.title} ×${row.qty}`} amount={row.value} />
+          ))}
+          <View className="border-t border-paper-line pt-2">
+            <Row label="Total sales" amount={sum(kept.map(saleTotalOf))} bold />
+          </View>
+        </Card>
+
+        <NairaInput label="Cash handed over" helper="Count the notes and coins" value={cash} onChange={setCash} placeholder="0" size="lg" />
+        <NairaInput
+          label="Transfers received"
+          helper={sold.transfer ? "Check they reached the shop's account" : 'No transfers today'}
+          value={transfer}
+          onChange={setTransfer}
+          placeholder="0"
+          size="lg"
+        />
+
+        <Card title="From your sales">
+          <View className="flex-row justify-between">
+            {(['cash', 'transfer', 'pos'] as const).map((m) => (
+              <View key={m} className="gap-0.5">
+                <Text className="font-body text-small text-ink-muted">{m === 'pos' ? 'POS' : m === 'cash' ? 'Cash' : 'Transfer'}</Text>
+                <NairaText amount={sold[m]} size="label" />
+              </View>
+            ))}
+          </View>
+          {sold.pos ? (
+            <Text className="font-body text-small text-ink-muted">{"POS goes straight to the shop's account, so you don't hand it over."}</Text>
+          ) : null}
+        </Card>
+
+        {check ? <MyDayStatus check={check} /> : null}
+
+        <TextField
+          label="Note for the owner (optional)"
+          value={note}
+          onChangeText={setNote}
+          placeholder="For example: a customer will pay tomorrow"
+          multiline
+        />
+
+        <Button label={`Send to ${owner}`} icon="check-circle" disabled={!ready} onPress={send} />
+        <Text className="text-center font-body text-small text-ink-muted">
+          {ready ? `${owner} will check it against the records. After you send, you can't fix these sales.` : 'Type the cash and transfers to send.'}
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

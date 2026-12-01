@@ -3,21 +3,28 @@
  * Pure functions: same data in, same figures out.
  */
 import {
+  checkHandover,
+  checkMyDay,
   moneySpent,
+  soldByMethod,
+  staffMonth,
   paymentBreakdown,
   profitSummary,
   stockLevel,
   stockOnShelfWorth,
   sum,
+  type HandoverCheck,
   type Kobo,
+  type MyDayCheck,
   type Payment,
+  type PaymentMethod,
   type SaleChange,
   type StockLevel,
 } from '@/domain';
 import { formatKobo } from '@/lib/naira';
-import { daysAgo, periodStart, type Period } from '@/lib/time';
+import { daysAgo, periodStart, startOfDay, type Period } from '@/lib/time';
 
-import type { Item, Sale, ShopData } from './types';
+import type { Handover, Item, Sale, ShopData } from './types';
 
 export const itemTitle = (data: ShopData, item: Item) => {
   const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
@@ -149,4 +156,145 @@ export function saleChangeText(data: ShopData, change: SaleChange): string {
     case 'total':
       return `Total ${formatKobo(change.from)} → ${formatKobo(change.to)}`;
   }
+}
+
+/* ---------- End of day and handovers ---------- */
+
+const covers = (h: Handover, sale: Sale) => sale.staffId === h.staffId && sale.at >= h.from && sale.at <= h.at;
+
+/** The salesperson's own handovers, oldest first. */
+export const handoversOf = (data: ShopData, staffId: string) =>
+  data.handovers.filter((h) => h.staffId === staffId).sort((a, b) => a.at.getTime() - b.at.getTime());
+
+export const findHandover = (data: ShopData, id: string) => data.handovers.find((h) => h.id === id);
+
+/** Sales a handover covers (voided ones included, so the owner can see them; totals leave them out). */
+export const salesInHandover = (data: ShopData, h: Handover) => data.sales.filter((s) => covers(h, s));
+
+/** Already in a handover, so the salesperson can no longer fix it. */
+export const isHandedOver = (data: ShopData, sale: Sale) => data.handovers.some((h) => covers(h, sale));
+
+/** Today's sales not yet in a handover, oldest first. */
+export function notHandedOver(data: ShopData, staffId: string, now: Date): Sale[] {
+  const today = startOfDay(now);
+  return data.sales
+    .filter((s) => s.staffId === staffId && s.at >= today && !isHandedOver(data, s))
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/** Handovers sent today by this person, newest last. */
+export const handoversToday = (data: ShopData, staffId: string, now: Date) =>
+  handoversOf(data, staffId).filter((h) => h.at >= startOfDay(now));
+
+/** "Indomie Chicken 70g ×6 · ₦1,800" for each item across some sales. */
+export function itemsSold(data: ShopData, sales: readonly Sale[]) {
+  const byItem = new Map<string, { qty: number; value: Kobo }>();
+  for (const s of keptSales(sales))
+    for (const l of s.lines) {
+      const row = byItem.get(l.itemId) ?? { qty: 0, value: 0 };
+      byItem.set(l.itemId, { qty: row.qty + l.qty, value: row.value + l.qty * l.unitPrice });
+    }
+  return [...byItem].map(([itemId, row]) => {
+    const item = findItem(data, itemId);
+    return { itemId, title: item ? itemTitle(data, item) : 'Item', ...row };
+  });
+}
+
+export type HandoverSummary = {
+  handover: Handover;
+  sales: Sale[];
+  sold: Record<PaymentMethod, Kobo>;
+  /** The salesperson's own view (cash and transfer against their sales). */
+  mine: MyDayCheck;
+  /** The owner's check: expected at your prices, price changes, recorded, handed over, missing. */
+  check: HandoverCheck;
+  priceChangeCount: number;
+  editedCount: number;
+};
+
+/**
+ * Expected is what left the shelf at your prices. Until the closing stock count is built, "left the shelf"
+ * is what was recorded as sold, so money missing is recorded cash and transfers that weren't handed over.
+ * POS goes straight to the shop's account, so it counts as handed over.
+ */
+export function handoverSummary(data: ShopData, h: Handover): HandoverSummary {
+  const sales = salesInHandover(data, h);
+  const kept = keptSales(sales);
+  const sold = soldByMethod(kept);
+  const lines = kept.flatMap((s) => s.lines);
+  const movements = lines.map((l) => ({ itemId: l.itemId, leftShelf: l.qty, sold: l.qty, listPrice: l.listPrice }));
+  const expected = sum(lines.map((l) => l.qty * l.listPrice));
+  const recorded = sum(kept.map(saleTotalOf));
+  return {
+    handover: h,
+    sales,
+    sold,
+    mine: checkMyDay(sold, { cash: h.cash, transfer: h.transfer }),
+    check: checkHandover({
+      movements,
+      recorded,
+      priceChanges: expected - recorded,
+      handedOver: { cash: h.cash, transfer: h.transfer, pos: sold.pos },
+    }),
+    priceChangeCount: lines.filter((l) => l.unitPrice !== l.listPrice).length,
+    editedCount: sales.filter(wasEdited).length,
+  };
+}
+
+/** Handovers waiting for the owner or flagged (still open), newest first. */
+export const handoversToCheck = (data: ShopData) =>
+  data.handovers.filter((h) => h.decision !== 'accepted').sort((a, b) => b.at.getTime() - a.at.getTime());
+
+export type StaffDay = {
+  day: Date;
+  sales: Kobo;
+  status: 'no-sales' | 'matches' | 'money-missing' | 'over' | 'not-sent';
+  moneyMissing: Kobo;
+  handoverIds: string[];
+};
+
+/** One row per day this month up to today, newest first, for one salesperson. */
+export function staffMonthDays(data: ShopData, staffId: string, now: Date): StaffDay[] {
+  const days: StaffDay[] = [];
+  for (let d = startOfDay(now); d >= periodStart('month', now); d = daysAgo(d, 1)) {
+    const next = new Date(d.getTime() + 24 * 3600_000);
+    const daySales = keptSales(data.sales.filter((s) => s.staffId === staffId && s.at >= d && s.at < next));
+    const hs = handoversOf(data, staffId).filter((h) => h.at >= d && h.at < next);
+    const summaries = hs.map((h) => handoverSummary(data, h));
+    const moneyMissing = sum(summaries.map((x) => x.check.moneyMissing));
+    const over = sum(summaries.map((x) => x.check.over));
+    const unsent = daySales.some((s) => !isHandedOver(data, s));
+    days.push({
+      day: d,
+      sales: sum(daySales.map(saleTotalOf)),
+      status: daySales.length === 0 ? 'no-sales' : moneyMissing > 0 ? 'money-missing' : unsent ? 'not-sent' : over > 0 ? 'over' : 'matches',
+      moneyMissing,
+      handoverIds: hs.map((h) => h.id),
+    });
+  }
+  return days;
+}
+
+/** Month figures for the Staff tab and the staff month screen. */
+export function staffMonthSummary(data: ShopData, staffId: string, now: Date) {
+  const days = staffMonthDays(data, staffId, now);
+  const checked = days.filter((d) => d.status !== 'not-sent');
+  const monthSales = keptSales(data.sales.filter((s) => s.staffId === staffId && s.at >= periodStart('month', now)));
+  const lines = monthSales.flatMap((s) => s.lines);
+  return {
+    days,
+    ...staffMonth(checked.map((d) => ({ status: d.status === 'not-sent' ? 'matches' : d.status, moneyMissing: d.moneyMissing }))),
+    total: sum(monthSales.map(saleTotalOf)),
+    sellingDays: days.filter((d) => d.sales > 0).length,
+    discounts: sum(lines.filter((l) => l.unitPrice < l.listPrice).map((l) => (l.listPrice - l.unitPrice) * l.qty)),
+    edited: monthSales.filter(wasEdited).length,
+  };
+}
+
+/** "₦4,500 missing" / "Money matched" / "No sales" for one handover check. */
+export function handoverLine(check: Pick<HandoverCheck, 'status' | 'moneyMissing' | 'over'>) {
+  if (check.status === 'money-missing') return `${formatKobo(check.moneyMissing)} missing`;
+  if (check.status === 'over') return `${formatKobo(check.over)} more than the sales`;
+  if (check.status === 'no-sales') return 'No sales';
+  return 'Money matched';
 }

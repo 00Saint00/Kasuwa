@@ -3,10 +3,10 @@
  * "now" so Today always has sales. The random numbers are seeded, so it looks the same every time.
  * Replaced by Supabase later — screens never import this file directly, only the store.
  */
-import { naira, payAllWith, type Payment } from '@/domain';
+import { naira, payAllWith, soldByMethod, type Payment } from '@/domain';
 import { daysAgo } from '@/lib/time';
 
-import type { Batch, Expense, Family, HandoverResult, Item, Person, Sale, ShopData } from './types';
+import type { Batch, Expense, Family, Handover, Item, Person, Sale, ShopData } from './types';
 
 const DAYS_OF_HISTORY = 60;
 
@@ -156,14 +156,31 @@ export function createSampleShop(now: Date): ShopData {
     if (d % 14 === 5) expenses.push({ id: `exp-supplies-${d}`, amount: naira(800), category: 'shop-supplies', note: 'Nylon bags', at });
   }
 
-  // Yesterday's handovers, as on Home: Amaka ₦4,500 missing, Tunde matched, Bisi no sales.
-  const yesterday = daysAgo(now, 1);
-  const handovers: HandoverResult[] = [
-    { staffId: 'amaka', date: yesterday, status: 'money-missing', moneyMissing: naira(4_500) },
-    { staffId: 'tunde', date: yesterday, status: 'matches', moneyMissing: 0 },
-    { staffId: 'bisi', date: yesterday, status: 'no-sales', moneyMissing: 0 },
-    { staffId: 'amaka', date: daysAgo(now, 4), status: 'money-missing', moneyMissing: naira(2_500) },
-  ];
+  // Handovers for every past day Amaka and Tunde sold. Everything matched except Amaka 4 days ago
+  // (₦2,500 cash missing, accepted) and yesterday (₦4,500 cash missing, still waiting for the owner).
+  // Tunde's yesterday is waiting too. Nobody has sent today's yet. Bisi is new and hasn't sold.
+  const handovers: Handover[] = [];
+  for (let d = DAYS_OF_HISTORY; d >= 1; d -= 1) {
+    const from = daysAgo(now, d);
+    const to = daysAgo(now, d - 1);
+    for (const staffId of ['amaka', 'tunde']) {
+      const theirs = sales.filter((s) => s.staffId === staffId && s.at >= from && s.at < to);
+      if (!theirs.length) continue;
+      const sold = soldByMethod(theirs);
+      const short = staffId === 'amaka' ? (d === 1 ? naira(4_500) : d === 4 ? naira(2_500) : 0) : 0;
+      handovers.push({
+        id: `handover-${staffId}-${d}`,
+        staffId,
+        from,
+        at: new Date(from.getTime() + 20 * 3600_000 + 30 * 60_000),
+        cash: Math.max(sold.cash - short, 0),
+        transfer: sold.transfer,
+        note: staffId === 'amaka' && d === 1 ? 'A customer said she would pay tomorrow.' : undefined,
+        decision: d === 1 ? 'waiting' : 'accepted',
+        ownerNote: staffId === 'amaka' && d === 4 ? 'She said some sachets were damaged in the rain.' : undefined,
+      });
+    }
+  }
 
   return {
     shop: { name: 'Ngozi Stores', ownerName: 'Ngozi Obiora', area: 'Ikeja, Lagos' },

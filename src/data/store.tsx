@@ -17,7 +17,7 @@ import {
 } from '@/domain';
 
 import { createSampleShop } from './sample';
-import type { CartLine, Sale, SaleLineRecord, ShopData } from './types';
+import type { CartLine, Handover, Sale, SaleLineRecord, ShopData } from './types';
 
 type ShopStore = {
   data: ShopData;
@@ -35,6 +35,10 @@ type ShopStore = {
   requestVoid: (saleId: string, byId: string, reason: VoidRequestReason) => void;
   /** The owner says no to a void request: the sale stays as it is. */
   declineVoidRequest: (saleId: string) => void;
+  /** End of day: covers today's sales not yet handed over. Those sales lock for the salesperson. */
+  sendHandover: (staffId: string, cash: Kobo, transfer: Kobo, note?: string) => Handover;
+  /** The owner accepts or flags a handover, with an optional note. */
+  decideHandover: (id: string, decision: 'accepted' | 'flagged', ownerNote?: string) => void;
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
@@ -156,6 +160,36 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const sendHandover = useCallback(
+    (staffId: string, cash: Kobo, transfer: Kobo, note?: string): Handover => {
+      const at = new Date();
+      const today = new Date(at.getFullYear(), at.getMonth(), at.getDate());
+      const last = data.handovers
+        .filter((h) => h.staffId === staffId && h.at >= today)
+        .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+      const handover: Handover = {
+        id: `handover-${staffId}-${at.getTime()}`,
+        staffId,
+        from: last ? new Date(last.at.getTime() + 1) : today,
+        at,
+        cash,
+        transfer,
+        note: note?.trim() || undefined,
+        decision: 'waiting',
+      };
+      setData((d) => ({ ...d, handovers: [...d.handovers, handover] }));
+      return handover;
+    },
+    [data.handovers],
+  );
+
+  const decideHandover = useCallback((id: string, decision: 'accepted' | 'flagged', ownerNote?: string) => {
+    setData((d) => ({
+      ...d,
+      handovers: d.handovers.map((h) => (h.id === id ? { ...h, decision, ownerNote: ownerNote?.trim() || h.ownerNote } : h)),
+    }));
+  }, []);
+
   const value = useMemo<ShopStore>(
     () => ({
       data,
@@ -169,8 +203,24 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       editSale,
       requestVoid,
       declineVoidRequest,
+      sendHandover,
+      decideHandover,
     }),
-    [data, cart, addToCart, setCartQty, setCartPrice, clearCart, recordSale, voidSale, editSale, requestVoid, declineVoidRequest],
+    [
+      data,
+      cart,
+      addToCart,
+      setCartQty,
+      setCartPrice,
+      clearCart,
+      recordSale,
+      voidSale,
+      editSale,
+      requestVoid,
+      declineVoidRequest,
+      sendHandover,
+      decideHandover,
+    ],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

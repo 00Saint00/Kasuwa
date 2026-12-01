@@ -25,6 +25,10 @@ Designs (source of truth for the look): [designs/](designs/).
    they ask the owner to void, the request shows on the owner's Home, and only the owner voids.
    Once the end of day is sent, those sales are locked for the salesperson and the owner can't unlock them;
    the owner fixes any later mistake themselves (logged). Revisit an "unlock" only if real users ask for it.
+7. **Handover check before the stock count exists.** Until the closing stock count is built, "expected" is what
+   was recorded as sold, so the check catches cash and transfers not handed over. "Which product?" (stock that left
+   the shelf without a sale) switches on with the stock count. A salesperson can send more than one end of day in
+   a day; each covers only the sales since the last one.
 5. **Staff joining.** Staff can join from their own phone with the number the owner added (OTP), or log in with
    a 4-digit PIN on a shared phone.
 

@@ -13,6 +13,7 @@ import {
   payAllWith,
   saleTotal,
   shelfWarning,
+  soldByMethod,
   type SaleLine,
 } from './sale.ts';
 
@@ -154,5 +155,19 @@ describe('cart warnings', () => {
 
   test('no warning when the shelf has enough', () => {
     assert.equal(shelfWarning(2, 2).warn, false);
+  });
+});
+
+describe('money by method', () => {
+  test('adds each method across sales, splits included', () => {
+    assert.deepEqual(
+      soldByMethod([
+        { payments: payAllWith(naira(950), 'cash') },
+        { payments: [{ method: 'cash', amount: naira(1_000) }, { method: 'transfer', amount: naira(3_500) }] },
+        { payments: payAllWith(naira(600), 'pos') },
+      ]),
+      { cash: naira(1_950), transfer: naira(3_500), pos: naira(600) },
+    );
+    assert.deepEqual(soldByMethod([]), { cash: 0, transfer: 0, pos: 0 });
   });
 });

@@ -21,7 +21,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { editReasonLabel, reasonLabel, VOID_REASONS, voidReasonLabel } from '@/data/labels';
-import { findItem, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
+import { findItem, isHandedOver, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
 import { canEditSale, describeSaleEdit, type VoidRequestReason } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -61,8 +61,7 @@ export default function SaleDetailScreen() {
   const total = saleTotalOf(sale);
   const changed = sale.lines.filter((l) => l.unitPrice !== l.listPrice);
   const byOwner = role === 'owner';
-  // End of day isn't built yet, so no handover has been sent. Once it is, this comes from the store.
-  const canFix = canEditSale({ sale, personId, byOwner, now, handoverSent: false }).ok;
+  const canFix = canEditSale({ sale, personId, byOwner, now, handoverSent: isHandedOver(data, sale) }).ok;
   const edits = sale.edits ?? [];
   const request = sale.voided ? undefined : sale.voidRequest;
 
@@ -185,6 +184,9 @@ export default function SaleDetailScreen() {
         ) : null}
         {!byOwner && canFix && !request ? (
           <Button label="Ask owner to void" variant="danger-secondary" onPress={() => setAsking(true)} />
+        ) : null}
+        {!byOwner && !canFix && !sale.voided && isHandedOver(data, sale) ? (
+          <StatusCard tone="grey" icon="lock" title="In your end of day" message="You sent this sale to the owner, so it can't be changed here. Ask the owner if something is wrong." />
         ) : null}
         {!byOwner ? (
           <Text className="text-center font-body text-small text-ink-muted">Only you and the owner can see this sale.</Text>

@@ -76,12 +76,24 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]['value'];
 
 export type Expense = { id: string; amount: Kobo; category: ExpenseCategory; note?: string; at: Date };
 
-/** A day's handover result for one salesperson (computed by the handover rules once real data exists). */
-export type HandoverResult = {
+/**
+ * What a salesperson sends at end of day: the cash they hand over and the transfers that reached the shop.
+ * It covers their sales from `from` up to `at`. Sending again later the same day covers only the newer sales.
+ * Once sent, those sales are locked for the salesperson; the owner can still fix them.
+ */
+export type Handover = {
+  id: string;
   staffId: string;
-  date: Date;
-  status: 'no-sales' | 'matches' | 'money-missing' | 'over';
-  moneyMissing: Kobo;
+  /** Start of what this handover covers (start of the day, or just after the previous handover). */
+  from: Date;
+  /** When it was sent. */
+  at: Date;
+  cash: Kobo;
+  transfer: Kobo;
+  note?: string;
+  /** The owner's answer. Accepted handovers feed the month; flagged ones stay open. */
+  decision: 'waiting' | 'accepted' | 'flagged';
+  ownerNote?: string;
 };
 
 export type Shop = { name: string; ownerName: string; area: string };
@@ -96,5 +108,5 @@ export type ShopData = {
   batches: Batch[];
   sales: Sale[];
   expenses: Expense[];
-  handovers: HandoverResult[];
+  handovers: Handover[];
 };

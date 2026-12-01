@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { homeFigures, itemTitle, levelOf, personName, saleTotalOf, topSellers, voidRequests } from '@/data/selectors';
+import { handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, personName, saleTotalOf, topSellers, voidRequests } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -25,7 +25,7 @@ export default function HomeScreen() {
   const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
   const asked = voidRequests(data);
-  const handovers = staffMode ? data.handovers.filter((h) => relativeDay(h.date, now) === 'Yesterday') : [];
+  const handovers = staffMode ? handoversToCheck(data).map((h) => handoverSummary(data, h)) : [];
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
@@ -83,18 +83,13 @@ export default function HomeScreen() {
           ) : (
             <StatusCard tone="green" title="All stock above your warning level" />
           )}
-          {handovers.map((h) => (
+          {handovers.map(({ handover: h, check }) => (
             <StatusCard
-              key={h.staffId}
-              tone={h.status === 'money-missing' ? 'red' : h.status === 'matches' ? 'green' : 'grey'}
-              title={
-                h.status === 'money-missing'
-                  ? `${personName(data, h.staffId)}: ${formatKobo(h.moneyMissing)} missing yesterday`
-                  : h.status === 'matches'
-                    ? `${personName(data, h.staffId)}: money matched yesterday`
-                    : `${personName(data, h.staffId)}: no sales yesterday`
-              }
-              onPress={h.status === 'money-missing' ? () => router.navigate('/staff') : undefined}
+              key={h.id}
+              tone={check.status === 'money-missing' ? 'red' : check.status === 'over' ? 'amber' : check.status === 'no-sales' ? 'grey' : 'green'}
+              title={`${personName(data, h.staffId)}: ${handoverLine(check).toLowerCase().replace(/^money matched/, 'money matched')} ${relativeDay(h.at, now).toLowerCase()}`}
+              message={h.decision === 'flagged' ? 'You flagged this. Tap to check.' : 'Tap to check and accept.'}
+              onPress={() => router.push({ pathname: '/handover/[id]', params: { id: h.id } })}
             />
           ))}
         </View>

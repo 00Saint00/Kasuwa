@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { draftFromPayments, PaymentPicker, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
 import { Button, Card, ChipGroup, EmptyState, Icon, NairaText, QuantityStepper, ScreenHeader, StatusCard, useToast } from '@/components/ui';
 import { EDIT_REASONS, reasonLabel } from '@/data/labels';
-import { findItem, itemTitle, saleChangeText } from '@/data/selectors';
+import { findItem, isHandedOver, itemTitle, saleChangeText } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { SaleLineRecord } from '@/data/types';
 import { canEditSale, checkSaleEdit, saleTotal, type SaleEditReason } from '@/domain';
@@ -24,7 +24,7 @@ const WHY_NOT = {
   voided: 'This sale was voided.',
   'not-yours': 'You can only fix your own sales.',
   'not-today': "You can only fix today's sales. Ask the owner.",
-  'handover-sent': 'You have sent your end of day. Ask the owner.',
+  'handover-sent': 'This sale is in the end of day you sent. Ask the owner to fix it.',
 } as const;
 
 export default function FixSaleScreen() {
@@ -50,8 +50,7 @@ export default function FixSaleScreen() {
   }
 
   const byOwner = role === 'owner';
-  // End of day isn't built yet, so no handover has been sent. Once it is, this comes from the store.
-  const allowed = canEditSale({ sale, personId, byOwner, now, handoverSent: false });
+  const allowed = canEditSale({ sale, personId, byOwner, now, handoverSent: isHandedOver(data, sale) });
   if (!allowed.ok) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
