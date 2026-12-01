@@ -18,6 +18,11 @@ Designs (source of truth for the look): [designs/](designs/).
    "Stock on shelf is worth", "Money missing". Never "short", "cost of goods", "If all sells" or "Spent on stock".
 4. **Each sale line stores selling price AND cost at the time of sale.** Profit uses weighted average cost.
    Price changes are kept in a history table (`price_history`).
+6. **Staff see and fix their own sales.** Today lists every sale the salesperson made today. They can fix
+   their own sale (quantity, take an item off, price, how they paid) on the same day until they send their end
+   of day, with a reason; stock moves by the difference. New items are a new sale. Every fix keeps the old
+   version and the owner sees who, when, why and what changed ("Edited" in the Sales log). Staff can't delete:
+   they ask the owner to void, the request shows on the owner's Home, and only the owner voids.
 5. **Staff joining.** Staff can join from their own phone with the number the owner added (OTP), or log in with
    a 4-digit PIN on a shared phone.
 

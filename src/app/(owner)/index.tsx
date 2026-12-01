@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { homeFigures, itemTitle, levelOf, personName, topSellers } from '@/data/selectors';
+import { homeFigures, itemTitle, levelOf, personName, saleTotalOf, topSellers, voidRequests } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -24,6 +24,7 @@ export default function HomeScreen() {
   const figures = useMemo(() => homeFigures(data, period, now), [data, period, now]);
   const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
+  const asked = voidRequests(data);
   const handovers = staffMode ? data.handovers.filter((h) => relativeDay(h.date, now) === 'Yesterday') : [];
 
   return (
@@ -62,6 +63,16 @@ export default function HomeScreen() {
         </View>
 
         <View className="gap-2">
+          {asked.map((s) => (
+            <StatusCard
+              key={s.id}
+              tone="red"
+              icon="minus-circle"
+              title={`${personName(data, s.voidRequest!.byId)} asked you to void a ${formatKobo(saleTotalOf(s))} sale`}
+              message="Tap to look and decide."
+              onPress={() => router.push({ pathname: '/sale/[id]', params: { id: s.id } })}
+            />
+          ))}
           {low.length ? (
             <StatusCard
               tone="amber"

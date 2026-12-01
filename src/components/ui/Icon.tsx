@@ -36,6 +36,7 @@ const MAP = {
   'alert-circle': ['feather', 'alert-circle'],
   'minus-circle': ['feather', 'minus-circle'],
   info: ['feather', 'info'],
+  edit: ['feather', 'edit-2'],
 } as const;
 
 export type IconName = keyof typeof MAP;

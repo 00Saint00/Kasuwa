@@ -1,10 +1,11 @@
-/** Screen 30 — Salesperson Today: own sales only. No cost, no profit, no shop totals. */
+/** Screen 30 — Salesperson Today: own sales only, each one listed so they can check and fix it. No cost, no profit, no shop totals. */
 import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DemoLink } from '@/components/navigation/PlaceholderScreen';
-import { Button, Card, NairaText } from '@/components/ui';
+import { SaleRow } from '@/components/shop/SaleRow';
+import { Button, Card, EmptyState, NairaText } from '@/components/ui';
 import { keptSales, salesBetween, saleTotalOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { sum } from '@/domain';
@@ -18,7 +19,10 @@ export default function TodayScreen() {
   const { personId, personName, setRole } = useSession();
   const now = useNow();
 
-  const mine = keptSales(salesBetween(data, startOfDay(now))).filter((s) => s.staffId === personId);
+  const today = salesBetween(data, startOfDay(now))
+    .filter((s) => s.staffId === personId)
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  const mine = keptSales(today);
   const total = sum(mine.map(saleTotalOf));
   const pieces = sum(mine.flatMap((s) => s.lines.map((l) => l.qty)));
 
@@ -42,6 +46,29 @@ export default function TodayScreen() {
 
         <Button label="Record sale" variant="amber" size="lg" icon="plus" onPress={() => router.push('/record-sale/find')} />
         <Text className="-mt-2 text-center font-body text-small text-ink-muted">One tap per item. Works without data.</Text>
+
+        <View className="gap-2">
+          <View className="flex-row items-baseline justify-between">
+            <Text accessibilityRole="header" className="font-display text-heading text-ink">
+              What you sold today
+            </Text>
+            <Text className="font-body text-small text-ink-muted">
+              {mine.length} {mine.length === 1 ? 'sale' : 'sales'}
+            </Text>
+          </View>
+          {today.length === 0 ? (
+            <EmptyState icon="sales" title="No sales yet today" message="Each sale you record shows here." />
+          ) : (
+            <>
+              <Text className="font-body text-small text-ink-muted">Tap a sale to check it. You can fix a mistake until you send your end of day.</Text>
+              <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
+                {today.map((s, i) => (
+                  <SaleRow key={s.id} data={data} sale={s} now={now} first={i === 0} showStaff={false} />
+                ))}
+              </View>
+            </>
+          )}
+        </View>
 
         <Button label="End of day" variant="secondary" icon="end-of-day" onPress={() => router.navigate('/end-of-day')} />
 

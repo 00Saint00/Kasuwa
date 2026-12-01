@@ -3,7 +3,7 @@
  * so swapping sample data for the real database changes the store, not the screens.
  * All money is whole kobo.
  */
-import type { Kobo, Payment, PriceChangeReason } from '@/domain';
+import type { Kobo, Payment, PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
 
 export type StaffRole = 'owner' | 'manager' | 'salesperson';
 
@@ -50,6 +50,17 @@ export type Sale = {
   voidReason?: string;
   /** False while it's only on this phone. */
   synced: boolean;
+  /** Every fix after the sale was recorded, oldest first, each keeping what it was before. The owner sees them all. */
+  edits?: SaleEditRecord[];
+  /** A salesperson asked the owner to void this sale. Only the owner can void. */
+  voidRequest?: { at: Date; byId: string; reason: VoidRequestReason };
+};
+
+export type SaleEditRecord = {
+  at: Date;
+  byId: string;
+  reason: SaleEditReason;
+  before: { lines: SaleLineRecord[]; payments: Payment[] };
 };
 
 export const EXPENSE_CATEGORIES = [

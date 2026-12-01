@@ -10,8 +10,11 @@ import {
   stockOnShelfWorth,
   sum,
   type Kobo,
+  type Payment,
+  type SaleChange,
   type StockLevel,
 } from '@/domain';
+import { formatKobo } from '@/lib/naira';
 import { daysAgo, periodStart, type Period } from '@/lib/time';
 
 import type { Item, Sale, ShopData } from './types';
@@ -118,4 +121,32 @@ export function periodPayments(data: ShopData, period: Period, now: Date) {
 /** The 3 items most often sold in the last 7 days — the quick chips on Record sale. */
 export function frequentItems(data: ShopData, now: Date): Item[] {
   return topSellers(data, daysAgo(now, 7), 3).map((t) => t.item);
+}
+
+export const wasEdited = (sale: Sale) => (sale.edits?.length ?? 0) > 0;
+
+/** Sales a salesperson has asked the owner to void, newest first. */
+export const voidRequests = (data: ShopData) =>
+  data.sales.filter((s) => s.voidRequest && !s.voided).sort((a, b) => b.voidRequest!.at.getTime() - a.voidRequest!.at.getTime());
+
+/** One line per change, in plain words: "Chicken 70g: 3 → 2", "Paid Cash → Transfer", "Total ₦1,250 → ₦950". */
+export function saleChangeText(data: ShopData, change: SaleChange): string {
+  const name = (id: string) => {
+    const item = findItem(data, id);
+    return item ? itemTitle(data, item) : 'Item';
+  };
+  const paid = (ps: readonly Payment[]) =>
+    ps.length === 1 ? METHOD_LABEL[ps[0].method] : ps.map((p) => `${METHOD_LABEL[p.method]} ${formatKobo(p.amount)}`).join(' + ');
+  switch (change.kind) {
+    case 'qty':
+      return `${name(change.itemId)}: ${change.from} → ${change.to}`;
+    case 'removed':
+      return `${name(change.itemId)}: removed (${change.qty})`;
+    case 'price':
+      return `${name(change.itemId)}: ${formatKobo(change.from)} → ${formatKobo(change.to)} each`;
+    case 'payment':
+      return `Paid ${paid(change.from)} → ${paid(change.to)}`;
+    case 'total':
+      return `Total ${formatKobo(change.from)} → ${formatKobo(change.to)}`;
+  }
 }

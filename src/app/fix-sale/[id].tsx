@@ -1,0 +1,200 @@
+/**
+ * Fix a sale: change a quantity, take an item off, change a price or how they paid. Stock moves by the
+ * difference. A reason is required and the owner sees what it was before. New items are a new sale;
+ * removing everything is a void, which only the owner does.
+ */
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { draftFromPayments, PaymentPicker, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
+import { Button, Card, ChipGroup, EmptyState, Icon, NairaText, QuantityStepper, ScreenHeader, StatusCard, useToast } from '@/components/ui';
+import { EDIT_REASONS, reasonLabel } from '@/data/labels';
+import { findItem, itemTitle, saleChangeText } from '@/data/selectors';
+import { useNow, useShop } from '@/data/store';
+import type { SaleLineRecord } from '@/data/types';
+import { canEditSale, checkSaleEdit, saleTotal, type SaleEditReason } from '@/domain';
+import { formatKobo } from '@/lib/naira';
+import { useSession } from '@/lib/session';
+import { formatTime } from '@/lib/time';
+import { colors } from '@/theme';
+
+const WHY_NOT = {
+  voided: 'This sale was voided.',
+  'not-yours': 'You can only fix your own sales.',
+  'not-today': "You can only fix today's sales. Ask the owner.",
+  'handover-sent': 'You have sent your end of day. Ask the owner.',
+} as const;
+
+export default function FixSaleScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data, editSale } = useShop();
+  const { role, personId } = useSession();
+  const now = useNow();
+  const toast = useToast();
+  const sale = data.sales.find((s) => s.id === id);
+
+  const [lines, setLines] = useState<SaleLineRecord[]>(() => sale?.lines ?? []);
+  const [payDraft, setPayDraft] = useState(() => draftFromPayments(sale?.payments ?? []));
+  const [reason, setReason] = useState<SaleEditReason | null>(null);
+  const [pricing, setPricing] = useState<SaleLineRecord | null>(null);
+
+  if (!sale) {
+    return (
+      <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
+        <ScreenHeader title="Fix sale" back />
+        <EmptyState icon="sales" title="Sale not found" />
+      </SafeAreaView>
+    );
+  }
+
+  const byOwner = role === 'owner';
+  // End of day isn't built yet, so no handover has been sent. Once it is, this comes from the store.
+  const allowed = canEditSale({ sale, personId, byOwner, now, handoverSent: false });
+  if (!allowed.ok) {
+    return (
+      <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
+        <ScreenHeader title="Fix sale" back />
+        <StatusCard tone="grey" icon="lock" title="This sale can't be changed" message={WHY_NOT[allowed.why]} />
+      </SafeAreaView>
+    );
+  }
+
+  const total = saleTotal(lines);
+  const payments = paymentsFromDraft(total, payDraft);
+  const check = checkSaleEdit(sale, { lines, payments }, reason);
+  const setQty = (itemId: string, qty: number) =>
+    setLines((ls) => (qty <= 0 ? ls.filter((l) => l.itemId !== itemId) : ls.map((l) => (l.itemId === itemId ? { ...l, qty } : l))));
+
+  const save = () => {
+    if (!check.ok || !reason) return;
+    editSale(sale.id, lines, payments, personId, reason);
+    toast.show(byOwner ? 'Sale fixed' : 'Sale fixed. The owner will see the change.');
+    router.back();
+  };
+
+  const hint =
+    check.problem === 'nothing-changed'
+      ? 'Change something to save.'
+      : check.problem === 'payments'
+        ? `Payments must add up to ${formatKobo(total)}.`
+        : check.problem === 'choose-a-reason'
+          ? 'Choose a reason to save.'
+          : null;
+
+  return (
+    <SafeAreaView className="flex-1 bg-paper">
+      <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
+        <ScreenHeader title="Fix sale" back aside={formatTime(sale.at)} />
+        {!byOwner ? (
+          <StatusCard tone="amber" icon="info" title="The owner will see this fix" message="They see what the sale was before and your reason." />
+        ) : null}
+
+        {sale.lines.map((original) => {
+          const item = findItem(data, original.itemId);
+          const line = lines.find((l) => l.itemId === original.itemId);
+          if (!item) return null;
+          const title = itemTitle(data, item);
+          if (!line) {
+            return (
+              <Card key={original.itemId} className="bg-paper-sunk">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="flex-1 font-label text-label text-ink-muted line-through">{title}</Text>
+                  <Button label="Put back" variant="link" onPress={() => setLines((ls) => [...ls, original])} />
+                </View>
+                <Text className="font-body text-small text-ink-muted">Taken off this sale. {original.qty} back on the shelf.</Text>
+              </Card>
+            );
+          }
+          const lastLine = lines.length === 1;
+          return (
+            <Card key={line.itemId}>
+              <View className="flex-row items-center gap-2">
+                <Text className="flex-1 font-label text-label text-ink">{title}</Text>
+                <QuantityStepper
+                  value={line.qty}
+                  onChange={(q) => setQty(line.itemId, q)}
+                  min={lastLine ? 1 : 0}
+                  label={`How many ${title}`}
+                />
+              </View>
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Price ${formatKobo(line.unitPrice)} each. Change price`}
+                  onPress={() => setPricing(line)}
+                  className="min-h-tap flex-row items-center gap-1.5 rounded-sm active:bg-paper-sunk">
+                  <Text className="font-label text-label text-green-ink">{formatKobo(line.unitPrice)} each</Text>
+                  {line.unitPrice !== line.listPrice ? (
+                    <Text className="font-body text-small text-ink-muted">(was {formatKobo(line.listPrice)})</Text>
+                  ) : null}
+                  <Icon name="tag" size={16} color={colors.green.ink} />
+                </Pressable>
+                <NairaText amount={line.qty * line.unitPrice} size="label" />
+              </View>
+              {line.unitPrice !== line.listPrice && line.priceChangeReason ? (
+                <Text className="self-start rounded-full bg-amber-tint px-2 py-0.5 font-label text-caption text-amber-ink">
+                  {reasonLabel(line.priceChangeReason)}
+                </Text>
+              ) : null}
+              {line.qty !== original.qty ? (
+                <Text className="font-body text-small text-ink-muted">
+                  Was {original.qty}.{' '}
+                  {line.qty < original.qty ? `${original.qty - line.qty} back on the shelf.` : `${line.qty - original.qty} more taken off the shelf.`}
+                </Text>
+              ) : null}
+            </Card>
+          );
+        })}
+        <Text className="font-body text-small text-ink-muted">
+          Customer bought something else too? Record it as a new sale. To cancel the whole sale, ask the owner to void it.
+        </Text>
+
+        <PaymentPicker total={total} draft={payDraft} onChange={setPayDraft} />
+
+        <Text className="font-label text-label text-ink">Why are you fixing it? (required)</Text>
+        <ChipGroup label="Why are you fixing it?" options={EDIT_REASONS} value={reason} onChange={setReason} />
+
+        {check.changes.length ? (
+          <Card title="What will change">
+            {check.changes.map((c, i) => (
+              <Text key={i} className="font-body text-body text-ink">
+                {saleChangeText(data, c)}
+              </Text>
+            ))}
+          </Card>
+        ) : null}
+      </ScrollView>
+
+      <View className="gap-2 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
+        <View className="flex-row items-center justify-between">
+          <Text className="font-label text-label text-ink-muted">New total</Text>
+          <NairaText amount={total} size="title" />
+        </View>
+        {hint ? <Text className="text-center font-body text-small text-ink-muted">{hint}</Text> : null}
+        <Button label="Save fix" icon="check-circle" disabled={!check.ok} onPress={save} />
+      </View>
+
+      {pricing ? (
+        <PriceSheet
+          item={findItem(data, pricing.itemId)!}
+          title={itemTitle(data, findItem(data, pricing.itemId)!)}
+          price={pricing.unitPrice}
+          reason={pricing.priceChangeReason}
+          qty={pricing.qty}
+          byOwner={byOwner}
+          onClose={() => setPricing(null)}
+          onSave={(price, why) => {
+            setLines((ls) =>
+              ls.map((l) =>
+                l.itemId === pricing.itemId ? { ...l, unitPrice: price, priceChangeReason: price !== l.listPrice ? why : undefined } : l,
+              ),
+            );
+            setPricing(null);
+          }}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}

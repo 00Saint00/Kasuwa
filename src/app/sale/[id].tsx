@@ -1,12 +1,28 @@
-/** Screen 18 / 55 — Sale detail. Owner can void (with a reason, logged). Staff can only look. */
-import { useLocalSearchParams } from 'expo-router';
+/**
+ * Screen 18 / 55 — Sale detail. Staff can fix their own sale today or ask the owner to void it.
+ * The owner sees every fix (what it was before, who, why) and any void request, and is the only one who voids.
+ */
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, ConfirmDialog, EmptyState, Icon, NairaText, ScreenHeader, StatusCard, useToast } from '@/components/ui';
-import { reasonLabel } from '@/data/labels';
-import { findItem, itemTitle, methodLabel, paymentText, personName, saleTotalOf } from '@/data/selectors';
+import {
+  BottomSheet,
+  Button,
+  Card,
+  ChipGroup,
+  ConfirmDialog,
+  EmptyState,
+  Icon,
+  NairaText,
+  ScreenHeader,
+  StatusCard,
+  useToast,
+} from '@/components/ui';
+import { editReasonLabel, reasonLabel, VOID_REASONS, voidReasonLabel } from '@/data/labels';
+import { findItem, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
+import { canEditSale, describeSaleEdit, type VoidRequestReason } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -24,11 +40,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export default function SaleDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, voidSale } = useShop();
-  const { role } = useSession();
+  const { data, voidSale, requestVoid, declineVoidRequest } = useShop();
+  const { role, personId } = useSession();
   const now = useNow();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [askReason, setAskReason] = useState<VoidRequestReason | null>(null);
   const sale = data.sales.find((s) => s.id === id);
 
   if (!sale) {
@@ -42,6 +60,11 @@ export default function SaleDetailScreen() {
 
   const total = saleTotalOf(sale);
   const changed = sale.lines.filter((l) => l.unitPrice !== l.listPrice);
+  const byOwner = role === 'owner';
+  // End of day isn't built yet, so no handover has been sent. Once it is, this comes from the store.
+  const canFix = canEditSale({ sale, personId, byOwner, now, handoverSent: false }).ok;
+  const edits = sale.edits ?? [];
+  const request = sale.voided ? undefined : sale.voidRequest;
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -61,6 +84,38 @@ export default function SaleDetailScreen() {
 
         {sale.voided ? (
           <StatusCard tone="grey" icon="minus-circle" title="This sale was voided" message={sale.voidReason ?? 'It is left out of every total.'} />
+        ) : null}
+
+        {request ? (
+          <StatusCard
+            tone="red"
+            icon="minus-circle"
+            title={byOwner ? `${personName(data, request.byId)} asked you to void this sale` : 'You asked the owner to void this sale'}
+            message={`${voidReasonLabel(request.reason)} · ${formatTime(request.at)}${byOwner ? '' : '. It stays in your total until the owner voids it.'}`}
+          />
+        ) : null}
+
+        {edits.length ? (
+          <Card title={edits.length === 1 ? 'Fixed after the sale' : `Fixed ${edits.length} times after the sale`}>
+            {edits.map((e, i) => {
+              const after = edits[i + 1]?.before ?? { lines: sale.lines, payments: sale.payments };
+              return (
+                <View key={i} className={`gap-1 ${i ? 'border-t border-paper-line pt-2' : ''}`}>
+                  <View className="flex-row items-center gap-1.5">
+                    <Icon name="edit" size={14} color={colors.amber.ink} />
+                    <Text className="font-label text-label text-amber-ink">
+                      {personName(data, e.byId)} · {formatTime(e.at)} · {editReasonLabel(e.reason)}
+                    </Text>
+                  </View>
+                  {describeSaleEdit(e.before, after).map((c, k) => (
+                    <Text key={k} className="font-body text-body text-ink">
+                      {saleChangeText(data, c)}
+                    </Text>
+                  ))}
+                </View>
+              );
+            })}
+          </Card>
         ) : null}
 
         {changed.map((l) => {
@@ -107,10 +162,31 @@ export default function SaleDetailScreen() {
           ))}
         </Card>
 
-        {role === 'owner' && !sale.voided ? (
+        {canFix ? (
+          <Button
+            label="Fix this sale"
+            variant="secondary"
+            icon="edit"
+            onPress={() => router.push({ pathname: '/fix-sale/[id]', params: { id: sale.id } })}
+          />
+        ) : null}
+        {byOwner && !sale.voided ? (
           <Button label="Void sale" variant="danger-secondary" onPress={() => setConfirming(true)} />
         ) : null}
-        {role !== 'owner' ? (
+        {byOwner && request ? (
+          <Button
+            label="Keep sale, say no"
+            variant="link"
+            onPress={() => {
+              declineVoidRequest(sale.id);
+              toast.show('Sale kept');
+            }}
+          />
+        ) : null}
+        {!byOwner && canFix && !request ? (
+          <Button label="Ask owner to void" variant="danger-secondary" onPress={() => setAsking(true)} />
+        ) : null}
+        {!byOwner ? (
           <Text className="text-center font-body text-small text-ink-muted">Only you and the owner can see this sale.</Text>
         ) : null}
       </ScrollView>
@@ -124,11 +200,29 @@ export default function SaleDetailScreen() {
         destructive
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
-          voidSale(sale.id, 'Voided by the owner');
+          voidSale(sale.id, request ? `Voided by the owner · ${personName(data, request.byId)} asked: ${voidReasonLabel(request.reason)}` : 'Voided by the owner');
           setConfirming(false);
           toast.show('Sale voided');
         }}
       />
+
+      <BottomSheet visible={asking} onClose={() => setAsking(false)} title="Ask owner to void" aside={formatKobo(total)}>
+        <Text className="font-body text-body text-ink-muted">
+          The owner decides. Until they void it, the sale stays in your total for today.
+        </Text>
+        <Text className="font-label text-label text-ink">Why? (required)</Text>
+        <ChipGroup label="Why should it be voided?" options={VOID_REASONS} value={askReason} onChange={setAskReason} />
+        <Button
+          label="Send to owner"
+          disabled={!askReason}
+          onPress={() => {
+            if (!askReason) return;
+            requestVoid(sale.id, personId, askReason);
+            setAsking(false);
+            toast.show('Sent. The owner will decide.');
+          }}
+        />
+      </BottomSheet>
     </SafeAreaView>
   );
 }

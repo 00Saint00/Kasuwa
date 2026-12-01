@@ -4,10 +4,20 @@
  */
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
-import { checkPayments, saleTotal, type Kobo, type Payment, type PriceChangeReason } from '@/domain';
+import {
+  checkPayments,
+  checkSaleEdit,
+  saleTotal,
+  stockBack,
+  type Kobo,
+  type Payment,
+  type PriceChangeReason,
+  type SaleEditReason,
+  type VoidRequestReason,
+} from '@/domain';
 
 import { createSampleShop } from './sample';
-import type { CartLine, Sale, ShopData } from './types';
+import type { CartLine, Sale, SaleLineRecord, ShopData } from './types';
 
 type ShopStore = {
   data: ShopData;
@@ -19,6 +29,12 @@ type ShopStore = {
   /** Saves the cart as a sale: stock goes down straight away. Returns the new sale. */
   recordSale: (staffId: string, payments: Payment[]) => Sale;
   voidSale: (saleId: string, reason: string) => void;
+  /** Fix a recorded sale. Stock moves by the difference; the old version is kept for the owner. */
+  editSale: (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason) => void;
+  /** A salesperson asks the owner to void a sale. Nothing changes until the owner voids it. */
+  requestVoid: (saleId: string, byId: string, reason: VoidRequestReason) => void;
+  /** The owner says no to a void request: the sale stays as it is. */
+  declineVoidRequest: (saleId: string) => void;
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
@@ -105,9 +121,56 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const editSale = useCallback(
+    (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason) => {
+      setData((d) => {
+        const sale = d.sales.find((s) => s.id === saleId);
+        if (!sale || sale.voided) return d;
+        // The screen only offers Save when the fix passes; refuse anything else quietly.
+        if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
+        const back = stockBack(sale.lines, lines);
+        const edit = { at: new Date(), byId, reason, before: { lines: sale.lines, payments: sale.payments } };
+        return {
+          ...d,
+          sales: d.sales.map((s) =>
+            s.id === saleId ? { ...s, lines, payments, synced: false, edits: [...(s.edits ?? []), edit] } : s,
+          ),
+          items: d.items.map((i) => (back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i)),
+        };
+      });
+    },
+    [],
+  );
+
+  const requestVoid = useCallback((saleId: string, byId: string, reason: VoidRequestReason) => {
+    setData((d) => ({
+      ...d,
+      sales: d.sales.map((s) => (s.id === saleId && !s.voided ? { ...s, voidRequest: { at: new Date(), byId, reason } } : s)),
+    }));
+  }, []);
+
+  const declineVoidRequest = useCallback((saleId: string) => {
+    setData((d) => ({
+      ...d,
+      sales: d.sales.map((s) => (s.id === saleId ? { ...s, voidRequest: undefined } : s)),
+    }));
+  }, []);
+
   const value = useMemo<ShopStore>(
-    () => ({ data, cart, addToCart, setCartQty, setCartPrice, clearCart, recordSale, voidSale }),
-    [data, cart, addToCart, setCartQty, setCartPrice, clearCart, recordSale, voidSale],
+    () => ({
+      data,
+      cart,
+      addToCart,
+      setCartQty,
+      setCartPrice,
+      clearCart,
+      recordSale,
+      voidSale,
+      editSale,
+      requestVoid,
+      declineVoidRequest,
+    }),
+    [data, cart, addToCart, setCartQty, setCartPrice, clearCart, recordSale, voidSale, editSale, requestVoid, declineVoidRequest],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

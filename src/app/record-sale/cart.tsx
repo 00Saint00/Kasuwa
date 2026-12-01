@@ -7,72 +7,28 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  BottomSheet,
-  Button,
-  Card,
-  ChipGroup,
-  EmptyState,
-  Icon,
-  NairaInput,
-  NairaText,
-  QuantityStepper,
-  ScreenHeader,
-  StatusCard,
-} from '@/components/ui';
-import { PRICE_REASONS, reasonLabel } from '@/data/labels';
+import { Button, Card, EmptyState, Icon, NairaText, QuantityStepper, ScreenHeader, StatusCard } from '@/components/ui';
+import { NEW_PAYMENT, PaymentPicker, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
+import { reasonLabel } from '@/data/labels';
 import { findItem, itemTitle } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { CartLine } from '@/data/types';
-import {
-  checkPayments,
-  checkPriceChange,
-  fillRemaining,
-  payAllWith,
-  saleTotal,
-  sellingBelowCost,
-  shelfWarning,
-  type Kobo,
-  type Payment,
-  type PriceChangeReason,
-} from '@/domain';
+import { checkPayments, saleTotal, shelfWarning } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/time';
 import { colors } from '@/theme';
 
-const PAY_OPTIONS = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'transfer', label: 'Transfer' },
-  { value: 'pos', label: 'POS' },
-  { value: 'split', label: 'Split' },
-] as const;
-type PayChoice = (typeof PAY_OPTIONS)[number]['value'];
-
-
 export default function CartScreen() {
   const { data, cart, setCartQty, setCartPrice, recordSale } = useShop();
   const { role, personId, personName } = useSession();
-  const [pay, setPay] = useState<PayChoice>('cash');
-  const [splitCash, setSplitCash] = useState<Kobo | null>(null);
-  const [splitPos, setSplitPos] = useState<Kobo | null>(null);
+  const [payDraft, setPayDraft] = useState(NEW_PAYMENT);
   const [editing, setEditing] = useState<CartLine | null>(null);
   const now = useNow();
 
   const total = saleTotal(cart);
-  const payments: Payment[] =
-    pay === 'split'
-      ? fillRemaining(
-          total,
-          [
-            { method: 'cash' as const, amount: splitCash ?? 0 },
-            { method: 'pos' as const, amount: splitPos ?? 0 },
-          ].filter((p) => p.amount > 0),
-          'transfer',
-        )
-      : payAllWith(total, pay);
+  const payments = paymentsFromDraft(total, payDraft);
   const check = checkPayments(total, payments);
-  const autoTransfer = payments.find((p) => p.method === 'transfer')?.amount ?? 0;
 
   if (cart.length === 0) {
     return (
@@ -133,26 +89,7 @@ export default function CartScreen() {
           );
         })}
 
-        <Text className="font-label text-label text-ink">How did they pay?</Text>
-        <ChipGroup label="How did they pay?" options={PAY_OPTIONS} value={pay} onChange={setPay} />
-
-        {pay === 'split' ? (
-          <Card>
-            <NairaInput label="Cash" value={splitCash} onChange={setSplitCash} placeholder="0" />
-            <NairaInput label="POS (optional)" value={splitPos} onChange={setSplitPos} placeholder="0" />
-            <View className="flex-row items-center justify-between">
-              <Text className="font-label text-label text-ink">Transfer (the rest)</Text>
-              <NairaText amount={autoTransfer} size="label" tone="muted" />
-            </View>
-            {check.ok ? (
-              <StatusCard tone="green" title={`${formatKobo(check.covered)} of ${formatKobo(total)} covered`} />
-            ) : check.problem === 'over' ? (
-              <StatusCard tone="red" title={`${formatKobo(check.over)} more than the total`} message="Amounts must add up to the sale total." />
-            ) : (
-              <StatusCard tone="amber" title={`${formatKobo(check.remaining)} still to cover`} message={`Amounts must add up to ${formatKobo(total)}.`} />
-            )}
-          </Card>
-        ) : null}
+        <PaymentPicker total={total} draft={payDraft} onChange={setPayDraft} />
 
         <View className="flex-row items-center gap-2">
           <Icon name="staff" size={16} color={colors.ink.muted} />
@@ -172,7 +109,11 @@ export default function CartScreen() {
 
       {editing ? (
         <PriceSheet
-          line={editing}
+          item={findItem(data, editing.itemId)!}
+          title={itemTitle(data, findItem(data, editing.itemId)!)}
+          price={editing.unitPrice}
+          reason={editing.priceChangeReason}
+          qty={editing.qty}
           byOwner={role === 'owner'}
           onClose={() => setEditing(null)}
           onSave={(price, reason) => {
@@ -182,61 +123,5 @@ export default function CartScreen() {
         />
       ) : null}
     </SafeAreaView>
-  );
-}
-
-/** Screens 52–53: change price. A salesperson lowering a price must give a reason, and the owner sees it. */
-function PriceSheet({
-  line,
-  byOwner,
-  onClose,
-  onSave,
-}: {
-  line: CartLine;
-  byOwner: boolean;
-  onClose: () => void;
-  onSave: (price: Kobo, reason?: PriceChangeReason) => void;
-}) {
-  const { data } = useShop();
-  const item = findItem(data, line.itemId)!;
-  const [price, setPrice] = useState<Kobo | null>(line.unitPrice);
-  const [reason, setReason] = useState<PriceChangeReason | null>(line.priceChangeReason ?? null);
-
-  const check = checkPriceChange({
-    listPrice: item.sellingPrice,
-    newPrice: price ?? 0,
-    reason,
-    byOwner,
-    staffMayChangePrices: true,
-  });
-
-  return (
-    <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(item.sellingPrice)}`}>
-      <NairaInput label={itemTitle(data, item)} size="lg" value={price} onChange={setPrice} autoFocus />
-      {check.flagForOwner && price ? (
-        <StatusCard
-          tone="amber"
-          title={`${formatKobo((item.sellingPrice - price) * line.qty)} less than the owner's price`}
-          message="The owner will see this price change and your reason."
-        />
-      ) : null}
-      {byOwner && price && sellingBelowCost(price, item.avgCost).below ? (
-        <StatusCard
-          tone="red"
-          title={`Less than you paid (${formatKobo(item.avgCost)})`}
-          message={`You lose ${formatKobo(sellingBelowCost(price, item.avgCost).lossPerPiece)} on each one.`}
-        />
-      ) : null}
-      <View className="flex-row items-baseline justify-between">
-        <Text className="font-label text-label text-ink">Reason {check.reasonRequired ? '(required)' : '(optional)'}</Text>
-        {check.reasonRequired && !reason ? <Text className="font-label text-small text-amber-ink">Choose one</Text> : null}
-      </View>
-      <ChipGroup label="Reason" options={PRICE_REASONS} value={reason} onChange={setReason} />
-      <Button
-        label="Save price"
-        disabled={!check.canSave}
-        onPress={() => onSave(price ?? item.sellingPrice, check.kind === 'unchanged' ? undefined : (reason ?? undefined))}
-      />
-    </BottomSheet>
   );
 }

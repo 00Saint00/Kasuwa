@@ -10,3 +10,4 @@ export * from './profit.ts';
 export * from './sale.ts';
 export * from './stock.ts';
 export * from './stockCheck.ts';
+export * from './saleEdit.ts';
