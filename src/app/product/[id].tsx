@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StockBadge } from '@/components/shop/ItemRow';
 import { Button, Card, EmptyState, ScreenHeader, StatTile, StatusCard, useToast } from '@/components/ui';
+import { differenceReasonLabel } from '@/data/labels';
 import { findItem, itemTitle, levelOf, personName, piecesSold } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { describePieces } from '@/domain';
@@ -14,7 +15,7 @@ import { daysAgo, formatDate, formatTime, relativeDay } from '@/lib/time';
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data } = useShop();
+  const { data, startStockCheck } = useShop();
   const { role } = useSession();
   const now = useNow();
   const toast = useToast();
@@ -50,6 +51,15 @@ export default function ProductScreen() {
         text: `Sold ${s.lines.find((l) => l.itemId === item.id)!.qty} · ${personName(data, s.staffId)}`,
         added: false,
       })),
+    ...data.stockChecks.flatMap((c) =>
+      c.rows
+        .filter((r) => r.itemId === item.id && r.counted !== r.recorded)
+        .map((r) => ({
+          at: c.at,
+          text: `Stock check: ${Math.abs(r.counted - r.recorded)} ${r.counted < r.recorded ? 'missing' : 'extra'} (${differenceReasonLabel(r.reason) ?? 'no reason'})`,
+          added: r.counted > r.recorded,
+        })),
+    ),
     ...data.batches
       .filter((b) => b.itemId === item.id)
       .map((b) => ({ at: b.at, text: `Added ${describePieces(b.pieces, item.piecesPerPack, item.packWord)} (${b.pieces})`, added: true })),
@@ -123,6 +133,15 @@ export default function ProductScreen() {
           </Card>
         ) : null}
 
+        <Button
+          label="Adjust stock (damaged, expired, missing)"
+          variant="link"
+          icon="edit"
+          onPress={() => {
+            startStockCheck([item.id]);
+            router.push('/stock-check');
+          }}
+        />
         <View className="flex-row gap-3">
           <Button label="Add stock" fullWidth={false} onPress={() => router.push({ pathname: '/add-stock/[id]', params: { id: item.id } })} />
           <Button label="Edit prices" variant="secondary" fullWidth={false} onPress={() => toast.show('Edit prices is coming next')} />

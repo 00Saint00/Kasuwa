@@ -70,6 +70,7 @@ export default function TodayScreen() {
           )}
         </View>
 
+        <Button label="Customer paying for Pay later" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
         <Button label="End of day" variant="secondary" icon="end-of-day" onPress={() => router.navigate('/end-of-day')} />
 
         <Card title="Try the app shell">

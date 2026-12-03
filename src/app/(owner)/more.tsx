@@ -14,6 +14,7 @@ export default function MoreScreen() {
       screens="screens 20–21 and 26–29"
       what="Monthly summary, shop settings and help">
       <Button label="Shop expenses" variant="secondary" icon="receipt" onPress={() => router.push('/expenses')} />
+      <Button label="Who owes you" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
       <Card title="Try the app shell">
         <StatusCard
           tone="grey"

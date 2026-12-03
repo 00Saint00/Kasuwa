@@ -44,11 +44,11 @@ export function profitSummary(sales: readonly RecordedSale[], expenses: readonly
 export type PaymentBreakdown = Record<PaymentMethod, { amount: Kobo; percent: number }>;
 
 /**
- * "How they paid": Cash ₦18,400 48% · Transfer ₦14,200 37% · POS ₦5,900 15%.
+ * "How they paid": Cash ₦18,400 48% · Transfer ₦14,200 37% · POS ₦5,900 15% (plus Pay later when there is any).
  * Percentages are whole numbers that always add up to 100 (largest-remainder rounding).
  */
 export function paymentBreakdown(sales: readonly RecordedSale[]): PaymentBreakdown {
-  const methods: PaymentMethod[] = ['cash', 'transfer', 'pos'];
+  const methods: PaymentMethod[] = ['cash', 'transfer', 'pos', 'later'];
   const payments = sales.filter((s) => !s.voided).flatMap((s) => s.payments);
   const amounts = methods.map((m) => sum(payments.filter((p) => p.method === m).map((p) => p.amount)));
   const total = sum(amounts);

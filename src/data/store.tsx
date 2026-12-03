@@ -7,6 +7,11 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import {
   checkPayments,
   checkSaleEdit,
+  needsCustomer,
+  normaliseName,
+  type DifferenceReason,
+  type MoneyInMethod,
+  type PackWord,
   weightedAverageCost,
   saleTotal,
   stockBack,
@@ -18,7 +23,7 @@ import {
 } from '@/domain';
 
 import { createSampleShop } from './sample';
-import type { CartLine, Expense, ExpenseCategory, Handover, Sale, SaleLineRecord, ShopData } from './types';
+import type { CartLine, Customer, DebtPayment, Expense, ExpenseCategory, Handover, Item, Sale, SaleLineRecord, ShopData, StockCheckDraft } from './types';
 
 type ShopStore = {
   data: ShopData;
@@ -28,10 +33,10 @@ type ShopStore = {
   setCartPrice: (itemId: string, unitPrice: Kobo, reason?: PriceChangeReason) => void;
   clearCart: () => void;
   /** Saves the cart as a sale: stock goes down straight away. Returns the new sale. */
-  recordSale: (staffId: string, payments: Payment[]) => Sale;
+  recordSale: (staffId: string, payments: Payment[], customerId?: string) => Sale;
   voidSale: (saleId: string, reason: string) => void;
   /** Fix a recorded sale. Stock moves by the difference; the old version is kept for the owner. */
-  editSale: (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason) => void;
+  editSale: (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason, customerId?: string) => void;
   /** A salesperson asks the owner to void a sale. Nothing changes until the owner voids it. */
   requestVoid: (saleId: string, byId: string, reason: VoidRequestReason) => void;
   /** The owner says no to a void request: the sale stays as it is. */
@@ -46,13 +51,30 @@ type ShopStore = {
    */
   addStock: (input: { itemId: string; pieces: number; totalCost: Kobo; sellingPrice: Kobo; byId: string; why?: string }) => void;
   addExpense: (input: { amount: Kobo; category: ExpenseCategory; note?: string; at: Date }) => Expense;
+  /** A new Pay later customer. Returns the existing one if the same name is already there. */
+  addCustomer: (input: { name: string; phone?: string; byId: string }) => Customer;
+  /** Payment received from a customer who owes. It goes into today's end of day for whoever took it. */
+  receivePayment: (input: { customerId: string; amount: Kobo; method: MoneyInMethod; byId: string }) => DebtPayment;
+  /** A new product with no stock yet. Prices and quantity come next, on Add stock. Returns the new item. */
+  addProduct: (input: NewProduct) => Item;
+  /** The stock check in progress, if any. */
+  stockCheckDraft: StockCheckDraft | null;
+  startStockCheck: (itemIds: string[]) => void;
+  setStockCount: (itemId: string, counted: number | null) => void;
+  /** Throws the count away without changing any stock. */
+  cancelStockCheck: () => void;
+  /** Save and finish: the records become what was counted, and every difference is kept with its reason. */
+  finishStockCheck: (byId: string, reasons: Record<string, DifferenceReason>) => void;
 };
+
+type NewProduct = { familyId: string | null; newFamily?: string; name: string; packWord: PackWord; piecesPerPack: number; lowStockLevel: number };
 
 const StoreContext = createContext<ShopStore | null>(null);
 
 export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<ShopData>(() => createSampleShop(new Date()));
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [stockCheckDraft, setStockCheckDraft] = useState<StockCheckDraft | null>(null);
 
   const addToCart = useCallback(
     (itemId: string) => {
@@ -77,9 +99,10 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   const clearCart = useCallback(() => setCart([]), []);
 
   const recordSale = useCallback(
-    (staffId: string, payments: Payment[]): Sale => {
+    (staffId: string, payments: Payment[], customerId?: string): Sale => {
       const total = saleTotal(cart);
       if (!checkPayments(total, payments).ok) throw new Error('Payments must add up to the sale total');
+      if (needsCustomer(payments) && !customerId) throw new Error('A Pay later sale needs the customer');
 
       const sale: Sale = {
         id: `sale-${Date.now()}`,
@@ -100,6 +123,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         payments,
         voided: false,
         synced: false,
+        customerId: needsCustomer(payments) ? customerId : undefined,
       };
 
       setData((d) => ({
@@ -133,10 +157,11 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const editSale = useCallback(
-    (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason) => {
+    (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason, customerId?: string) => {
       setData((d) => {
         const sale = d.sales.find((s) => s.id === saleId);
         if (!sale || sale.voided) return d;
+        if (needsCustomer(payments) && !customerId) return d;
         // The screen only offers Save when the fix passes; refuse anything else quietly.
         if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
         const back = stockBack(sale.lines, lines);
@@ -144,7 +169,16 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         return {
           ...d,
           sales: d.sales.map((s) =>
-            s.id === saleId ? { ...s, lines, payments, synced: false, edits: [...(s.edits ?? []), edit] } : s,
+            s.id === saleId
+              ? {
+                  ...s,
+                  lines,
+                  payments,
+                  customerId: needsCustomer(payments) ? customerId : undefined,
+                  synced: false,
+                  edits: [...(s.edits ?? []), edit],
+                }
+              : s,
           ),
           items: d.items.map((i) => (back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i)),
         };
@@ -203,7 +237,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       setData((d) => {
         const item = d.items.find((i) => i.id === input.itemId);
         if (!item || input.pieces <= 0 || input.totalCost < 0) return d;
-        const priceChanged = input.sellingPrice !== item.sellingPrice;
+        // A new product's first price isn't a change, so it doesn't go into the price history.
+        const priceChanged = item.sellingPrice > 0 && input.sellingPrice !== item.sellingPrice;
         return {
           ...d,
           batches: [
@@ -239,6 +274,88 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     return expense;
   }, []);
 
+  const addCustomer = useCallback(
+    (input: { name: string; phone?: string; byId: string }): Customer => {
+      const name = input.name.replace(/\s+/g, ' ').trim();
+      const existing = data.customers.find((c) => normaliseName(c.name) === normaliseName(name));
+      if (existing) return existing;
+      const customer: Customer = { id: `cust-${Date.now()}`, name, phone: input.phone?.trim() || undefined, addedAt: new Date(), addedById: input.byId };
+      setData((d) => ({ ...d, customers: [...d.customers, customer] }));
+      return customer;
+    },
+    [data.customers],
+  );
+
+  const receivePayment = useCallback((input: { customerId: string; amount: Kobo; method: MoneyInMethod; byId: string }): DebtPayment => {
+    const payment: DebtPayment = { id: `debt-${Date.now()}`, ...input, at: new Date() };
+    setData((d) => ({ ...d, debtPayments: [...d.debtPayments, payment] }));
+    return payment;
+  }, []);
+
+  const addProduct = useCallback((input: NewProduct): Item => {
+    const stamp = Date.now();
+    const newFamily = !input.familyId && input.newFamily?.trim() ? { id: `family-${stamp}`, name: input.newFamily.trim() } : null;
+    const item: Item = {
+      id: `item-${stamp}`,
+      familyId: input.familyId ?? newFamily?.id ?? '',
+      name: input.name.replace(/\s+/g, ' ').trim(),
+      packWord: input.packWord,
+      piecesPerPack: input.packWord === 'piece' ? 1 : input.piecesPerPack,
+      pieces: 0,
+      avgCost: 0,
+      lastCost: 0,
+      sellingPrice: 0,
+      lowStockLevel: input.lowStockLevel,
+      addedAt: new Date(),
+    };
+    setData((d) => ({ ...d, families: newFamily ? [...d.families, newFamily] : d.families, items: [...d.items, item] }));
+    return item;
+  }, []);
+
+  const startStockCheck = useCallback((itemIds: string[]) => {
+    setStockCheckDraft({ startedAt: new Date(), itemIds, counts: {} });
+  }, []);
+
+  const setStockCount = useCallback((itemId: string, counted: number | null) => {
+    setStockCheckDraft((s) => {
+      if (!s) return s;
+      const counts = { ...s.counts };
+      if (counted === null) delete counts[itemId];
+      else counts[itemId] = counted;
+      return { ...s, counts };
+    });
+  }, []);
+
+  const cancelStockCheck = useCallback(() => setStockCheckDraft(null), []);
+
+  const finishStockCheck = useCallback(
+    (byId: string, reasons: Record<string, DifferenceReason>) => {
+      const draft = stockCheckDraft;
+      if (!draft) return;
+      const at = new Date();
+      const counted = (id: string) => draft.itemIds.includes(id) && draft.counts[id] !== undefined;
+      setData((d) => {
+        const rows = d.items
+          .filter((i) => counted(i.id))
+          .map((i) => ({
+            itemId: i.id,
+            recorded: i.pieces,
+            counted: draft.counts[i.id],
+            unitCost: i.avgCost,
+            reason: draft.counts[i.id] !== i.pieces ? reasons[i.id] : undefined,
+          }));
+        return {
+          ...d,
+          stockChecks: [...d.stockChecks, { id: `check-${at.getTime()}`, at, byId, rows }],
+          // The records become what was counted.
+          items: d.items.map((i) => (counted(i.id) ? { ...i, pieces: draft.counts[i.id] } : i)),
+        };
+      });
+      setStockCheckDraft(null);
+    },
+    [stockCheckDraft],
+  );
+
   const value = useMemo<ShopStore>(
     () => ({
       data,
@@ -256,6 +373,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       decideHandover,
       addStock,
       addExpense,
+      addCustomer,
+      receivePayment,
+      addProduct,
+      stockCheckDraft,
+      startStockCheck,
+      setStockCount,
+      cancelStockCheck,
+      finishStockCheck,
     }),
     [
       data,
@@ -273,6 +398,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       decideHandover,
       addStock,
       addExpense,
+      addCustomer,
+      receivePayment,
+      addProduct,
+      stockCheckDraft,
+      startStockCheck,
+      setStockCount,
+      cancelStockCheck,
+      finishStockCheck,
     ],
   );
 

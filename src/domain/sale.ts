@@ -3,7 +3,14 @@
  */
 import { sum, type Kobo } from './money.ts';
 
-export type PaymentMethod = 'cash' | 'transfer' | 'pos';
+/**
+ * How a customer paid. "later" is Pay later: the customer takes the goods now and owes the shop.
+ * It counts as money made on the day of the sale, but nobody hands that money over until the customer pays.
+ */
+export type PaymentMethod = 'cash' | 'transfer' | 'pos' | 'later';
+
+/** The ways money actually reaches the shop (everything except Pay later). */
+export type MoneyInMethod = Exclude<PaymentMethod, 'later'>;
 
 export const PRICE_CHANGE_REASONS = ['bargained', 'regular-customer', 'bought-many', 'damaged-item', 'other'] as const;
 export type PriceChangeReason = (typeof PRICE_CHANGE_REASONS)[number];
@@ -137,9 +144,18 @@ export function shelfWarning(qty: number, piecesLeft: number): { warn: boolean; 
   return { warn: qty > piecesLeft, piecesLeft: Math.max(piecesLeft, 0) };
 }
 
-/** How much came in by each method across some sales: { cash, transfer, pos }. */
+/** How much came in by each method across some sales: { cash, transfer, pos, later }. */
 export function soldByMethod(sales: readonly { payments: readonly Payment[] }[]): Record<PaymentMethod, Kobo> {
-  const out: Record<PaymentMethod, Kobo> = { cash: 0, transfer: 0, pos: 0 };
+  const out: Record<PaymentMethod, Kobo> = { cash: 0, transfer: 0, pos: 0, later: 0 };
   for (const s of sales) for (const p of s.payments) out[p.method] += p.amount;
   return out;
 }
+
+/* ---------- Pay later ---------- */
+
+/** What the customer still owes from this sale (the Pay later part). */
+export const payLaterAmount = (payments: readonly Payment[]): Kobo =>
+  sum(payments.filter((p) => p.method === 'later').map((p) => p.amount));
+
+/** A sale with any Pay later must say who owes it, or the money can never be collected. */
+export const needsCustomer = (payments: readonly Payment[]): boolean => payLaterAmount(payments) > 0;

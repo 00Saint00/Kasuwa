@@ -5,14 +5,13 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FamilyHeader, ItemIcon } from '@/components/shop/ItemRow';
-import { Button, EmptyState, Icon, ScreenHeader, SearchField, useToast } from '@/components/ui';
+import { Button, EmptyState, Icon, ScreenHeader, SearchField } from '@/components/ui';
 import { itemTitle } from '@/data/selectors';
 import { useShop } from '@/data/store';
 import { colors } from '@/theme';
 
 export default function AddStockFindScreen() {
   const { data } = useShop();
-  const toast = useToast();
   const [query, setQuery] = useState('');
 
   const q = query.trim().toLowerCase();
@@ -55,7 +54,7 @@ export default function AddStockFindScreen() {
           ))
         )}
 
-        <Button label="Not in the list? Add new product" variant="secondary" icon="plus" onPress={() => toast.show('Adding new products is coming next')} />
+        <Button label="Not in the list? Add new product" variant="secondary" icon="plus" onPress={() => router.push({ pathname: '/add-stock/new', params: { name: query.trim() } })} />
         <Text className="text-center font-body text-small text-ink-muted">
           Tip: type the carton price once. Kasuwa works out the price per piece.
         </Text>

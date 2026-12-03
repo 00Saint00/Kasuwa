@@ -1,5 +1,5 @@
 /** Plain words for stored codes. */
-import type { PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
+import type { DifferenceReason, PackWord, PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
 
 export const PRICE_REASONS = [
   { value: 'bargained', label: 'Bargained' },
@@ -29,3 +29,20 @@ export const VOID_REASONS = [
 ] as const satisfies readonly { value: VoidRequestReason; label: string }[];
 
 export const voidReasonLabel = (r?: VoidRequestReason) => VOID_REASONS.find((x) => x.value === r)?.label;
+
+export const DIFFERENCE_REASON_LABELS = [
+  { value: 'damaged', label: 'Damaged' },
+  { value: 'expired', label: 'Expired' },
+  { value: 'missing', label: 'Missing' },
+  { value: 'wrong-count', label: 'Wrong count before' },
+] as const satisfies readonly { value: DifferenceReason; label: string }[];
+
+export const differenceReasonLabel = (r?: DifferenceReason) => DIFFERENCE_REASON_LABELS.find((x) => x.value === r)?.label;
+
+export const PACK_WORD_OPTIONS = [
+  { value: 'carton', label: 'Carton' },
+  { value: 'pack', label: 'Pack' },
+  { value: 'crate', label: 'Crate' },
+  { value: 'bag', label: 'Bag' },
+  { value: 'piece', label: 'Single piece' },
+] as const satisfies readonly { value: PackWord; label: string }[];

@@ -5,7 +5,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, personName, saleTotalOf, topSellers, voidRequests } from '@/data/selectors';
+import { handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, topSellers, voidRequests, whoOwes } from '@/data/selectors';
+import { payLaterAmount, sum } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -26,6 +27,8 @@ export default function HomeScreen() {
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
   const asked = voidRequests(data);
   const handovers = staffMode ? handoversToCheck(data).map((h) => handoverSummary(data, h)) : [];
+  const owes = useMemo(() => whoOwes(data), [data]);
+  const laterToday = payLaterToday(data, now);
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
@@ -83,6 +86,19 @@ export default function HomeScreen() {
           ) : (
             <StatusCard tone="green" title="All stock above your warning level" />
           )}
+          {owes.owing.length ? (
+            <StatusCard
+              tone="grey"
+              icon="info"
+              title={`Customers owe you ${formatKobo(owes.total)}`}
+              message={
+                (laterToday.length
+                  ? `${laterToday.length} Pay later ${laterToday.length === 1 ? 'sale' : 'sales'} today (${formatKobo(sum(laterToday.map((s) => payLaterAmount(s.payments))))}). `
+                  : '') + `${owes.owing.length} ${owes.owing.length === 1 ? 'customer' : 'customers'}. Tap to see who.`
+              }
+              onPress={() => router.push('/customers')}
+            />
+          ) : null}
           {handovers.map(({ handover: h, check }) => (
             <StatusCard
               key={h.id}

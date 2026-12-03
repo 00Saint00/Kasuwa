@@ -166,8 +166,8 @@ describe('money by method', () => {
         { payments: [{ method: 'cash', amount: naira(1_000) }, { method: 'transfer', amount: naira(3_500) }] },
         { payments: payAllWith(naira(600), 'pos') },
       ]),
-      { cash: naira(1_950), transfer: naira(3_500), pos: naira(600) },
+      { cash: naira(1_950), transfer: naira(3_500), pos: naira(600), later: 0 },
     );
-    assert.deepEqual(soldByMethod([]), { cash: 0, transfer: 0, pos: 0 });
+    assert.deepEqual(soldByMethod([]), { cash: 0, transfer: 0, pos: 0, later: 0 });
   });
 });

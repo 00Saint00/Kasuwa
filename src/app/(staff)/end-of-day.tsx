@@ -9,7 +9,18 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, EmptyState, Icon, NairaInput, NairaText, StatusCard, TextField } from '@/components/ui';
-import { handoversToday, handoverSummary, itemsSold, notHandedOver, saleTotalOf, keptSales } from '@/data/selectors';
+import {
+  collectedByMethod,
+  customerName,
+  handoversToday,
+  handoverSummary,
+  itemsSold,
+  keptSales,
+  methodLabel,
+  notHandedOver,
+  paymentsNotHandedOver,
+  saleTotalOf,
+} from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { checkMyDay, soldByMethod, sum, type Kobo, type MyDayCheck } from '@/domain';
 import { formatKobo } from '@/lib/naira';
@@ -70,11 +81,15 @@ export default function EndOfDayScreen() {
   const pending = notHandedOver(data, personId, now);
   const kept = keptSales(pending);
   const sold = soldByMethod(kept);
+  const took = paymentsNotHandedOver(data, personId, now);
+  const collected = collectedByMethod(took);
   const sent = handoversToday(data, personId, now);
   const lastSent = sent.at(-1);
+  // What should be in hand: today's sales plus money collected for earlier Pay later sales.
+  const expect = { cash: sold.cash + collected.cash, transfer: sold.transfer + collected.transfer, pos: sold.pos + collected.pos };
 
   const [cash, setCash] = useState<Kobo | null>(null);
-  const [transfer, setTransfer] = useState<Kobo | null>(sold.transfer === 0 ? 0 : null);
+  const [transfer, setTransfer] = useState<Kobo | null>(expect.transfer === 0 ? 0 : null);
   const [note, setNote] = useState('');
 
   const header = (
@@ -87,7 +102,7 @@ export default function EndOfDayScreen() {
   );
 
   // Nothing waiting to hand over: show what was sent, or "No sales today".
-  if (kept.length === 0) {
+  if (kept.length === 0 && took.length === 0) {
     if (lastSent) {
       const summary = handoverSummary(data, lastSent);
       return (
@@ -108,6 +123,10 @@ export default function EndOfDayScreen() {
               <Row label="Sales" amount={sum(keptSales(summary.sales).map(saleTotalOf))} />
               <Row label="Cash handed over" amount={lastSent.cash} />
               <Row label="Transfers received" amount={lastSent.transfer} />
+              {summary.sold.later ? <Row label="Pay later (customers owe)" amount={summary.sold.later} /> : null}
+              {summary.collectedPayments.length ? (
+                <Row label="Collected for earlier Pay later" amount={summary.collectedPayments.reduce((t, p) => t + p.amount, 0)} />
+              ) : null}
               {summary.sold.pos ? <Row label="POS (straight to the shop's account)" amount={summary.sold.pos} /> : null}
             </Card>
             <MyDayStatus check={summary.mine} sent />
@@ -140,7 +159,7 @@ export default function EndOfDayScreen() {
   }
 
   const ready = cash !== null && transfer !== null;
-  const check = ready ? checkMyDay(sold, { cash, transfer }) : null;
+  const check = ready ? checkMyDay(sold, { cash, transfer }, collected) : null;
   const send = () => {
     if (cash === null || transfer === null) return;
     sendHandover(personId, cash, transfer, note);
@@ -161,35 +180,47 @@ export default function EndOfDayScreen() {
           />
         ) : null}
 
-        <Card title="What you sold">
-          {itemsSold(data, kept).map((row) => (
-            <Row key={row.itemId} label={`${row.title} ×${row.qty}`} amount={row.value} />
-          ))}
-          <View className="border-t border-paper-line pt-2">
-            <Row label="Total sales" amount={sum(kept.map(saleTotalOf))} bold />
-          </View>
-        </Card>
+        {kept.length ? (
+          <Card title="What you sold">
+            {itemsSold(data, kept).map((row) => (
+              <Row key={row.itemId} label={`${row.title} ×${row.qty}`} amount={row.value} />
+            ))}
+            <View className="border-t border-paper-line pt-2">
+              <Row label="Total sales" amount={sum(kept.map(saleTotalOf))} bold />
+            </View>
+            {sold.later ? <Row label="Of that, Pay later (customers owe, not handed over)" amount={sold.later} /> : null}
+          </Card>
+        ) : null}
+
+        {took.length ? (
+          <Card title="Money collected for earlier sales">
+            {took.map((p) => (
+              <Row key={p.id} label={`${customerName(data, p.customerId)} · ${methodLabel(p.method)}`} amount={p.amount} />
+            ))}
+            <Text className="font-body text-small text-ink-muted">Hand this over too. It is not a new sale.</Text>
+          </Card>
+        ) : null}
 
         <NairaInput label="Cash handed over" helper="Count the notes and coins" value={cash} onChange={setCash} placeholder="0" size="lg" />
         <NairaInput
           label="Transfers received"
-          helper={sold.transfer ? "Check they reached the shop's account" : 'No transfers today'}
+          helper={expect.transfer ? "Check they reached the shop's account" : 'No transfers today'}
           value={transfer}
           onChange={setTransfer}
           placeholder="0"
           size="lg"
         />
 
-        <Card title="From your sales">
+        <Card title={took.length ? 'From your sales and collections' : 'From your sales'}>
           <View className="flex-row justify-between">
             {(['cash', 'transfer', 'pos'] as const).map((m) => (
               <View key={m} className="gap-0.5">
                 <Text className="font-body text-small text-ink-muted">{m === 'pos' ? 'POS' : m === 'cash' ? 'Cash' : 'Transfer'}</Text>
-                <NairaText amount={sold[m]} size="label" />
+                <NairaText amount={expect[m]} size="label" />
               </View>
             ))}
           </View>
-          {sold.pos ? (
+          {expect.pos ? (
             <Text className="font-body text-small text-ink-muted">{"POS goes straight to the shop's account, so you don't hand it over."}</Text>
           ) : null}
         </Card>

@@ -11,3 +11,7 @@ export * from './sale.ts';
 export * from './stock.ts';
 export * from './stockCheck.ts';
 export * from './saleEdit.ts';
+export * from './credit.ts';
+export * from './names.ts';
+export * from './product.ts';
+export * from './sellers.ts';

@@ -21,7 +21,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { editReasonLabel, reasonLabel, VOID_REASONS, voidReasonLabel } from '@/data/labels';
-import { findItem, isHandedOver, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
+import { balanceOf, findCustomer, findItem, isHandedOver, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
 import { canEditSale, describeSaleEdit, type VoidRequestReason } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -64,6 +64,8 @@ export default function SaleDetailScreen() {
   const canFix = canEditSale({ sale, personId, byOwner, now, handoverSent: isHandedOver(data, sale) }).ok;
   const edits = sale.edits ?? [];
   const request = sale.voided ? undefined : sale.voidRequest;
+  const customer = findCustomer(data, sale.customerId);
+  const owedNow = customer ? balanceOf(data, customer).owed : 0;
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -159,6 +161,14 @@ export default function SaleDetailScreen() {
               <NairaText amount={p.amount} size="label" />
             </Row>
           ))}
+          {customer ? (
+            <Button
+              label={`${customer.name} · ${owedNow ? `owes ${formatKobo(owedNow)} in all` : 'paid in full'}`}
+              variant="link"
+              iconRight="chevron-right"
+              onPress={() => router.push({ pathname: '/customer/[id]', params: { id: customer.id } })}
+            />
+          ) : null}
         </Card>
 
         {canFix ? (

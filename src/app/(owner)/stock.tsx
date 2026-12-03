@@ -10,6 +10,7 @@ import { allMoneySpent, itemTitle, levelOf, notSellingIds } from '@/data/selecto
 import { useNow, useShop } from '@/data/store';
 import { stockOnShelfWorth } from '@/domain';
 import { formatKobo } from '@/lib/naira';
+import { formatDate } from '@/lib/time';
 
 const FILTERS = [
   { value: 'all', label: 'All' },
@@ -20,8 +21,9 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]['value'];
 
 export default function StockScreen() {
-  const { data } = useShop();
+  const { data, stockCheckDraft, startStockCheck } = useShop();
   const now = useNow();
+  const lastCheck = data.stockChecks.filter((c) => c.rows.length > 1).at(-1);
   const params = useLocalSearchParams<{ filter?: Filter }>();
   const [filter, setFilter] = useState<Filter>(params.filter ?? 'all');
   const [query, setQuery] = useState('');
@@ -64,11 +66,19 @@ export default function StockScreen() {
 
         {groups.length === 0 ? (
           q ? (
-            <EmptyState
-              icon="search"
-              title={`Nothing matches “${query.trim()}”`}
-              message="Check the spelling, or add it as a new product in your stock."
-            />
+            <>
+              <EmptyState
+                icon="search"
+                title={`Nothing matches “${query.trim()}”`}
+                message="Check the spelling, or add it as a new product in your stock."
+              />
+              <Button
+                label="Add new product"
+                variant="secondary"
+                icon="plus"
+                onPress={() => router.push({ pathname: '/add-stock/new', params: { name: query.trim() } })}
+              />
+            </>
           ) : (
             <EmptyState icon="check-circle" title="Nothing here" message="No items match this filter right now." />
           )
@@ -82,7 +92,7 @@ export default function StockScreen() {
                   title={i.name}
                   pieces={i.pieces}
                   level={levelOf(i)}
-                  subtitle={notSelling.has(i.id) ? 'Not sold in 2 weeks' : undefined}
+                  subtitle={notSelling.has(i.id) ? 'Not sold in 3 weeks' : undefined}
                   onPress={() => router.push({ pathname: '/product/[id]', params: { id: i.id } })}
                 />
               ))}
@@ -91,6 +101,23 @@ export default function StockScreen() {
         )}
 
         <Button label="Add stock" icon="plus" className="mt-2" onPress={() => router.push('/add-stock/find')} />
+        <Button
+          label={
+            stockCheckDraft && stockCheckDraft.itemIds.length > 1
+              ? `Continue stock check (${Object.keys(stockCheckDraft.counts).length} of ${stockCheckDraft.itemIds.length} counted)`
+              : 'Stock check: count your shelf'
+          }
+          variant="secondary"
+          icon="list"
+          onPress={() => {
+            // Carry on with a count in progress; otherwise start a new one with every item.
+            if (!stockCheckDraft || stockCheckDraft.itemIds.length === 1) startStockCheck(data.items.map((i) => i.id));
+            router.push('/stock-check');
+          }}
+        />
+        {lastCheck ? (
+          <Text className="text-center font-body text-small text-ink-muted">Last stock check: {formatDate(lastCheck.at)}</Text>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

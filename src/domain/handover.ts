@@ -3,7 +3,7 @@
  * not a problem. Staff are never ranked by what they sold.
  */
 import { sum, type Kobo } from './money.ts';
-import type { PaymentMethod } from './sale.ts';
+import type { MoneyInMethod } from './sale.ts';
 
 /* ---------- Salesperson: End of day (screen 31) ---------- */
 
@@ -15,20 +15,33 @@ export type MyDayCheck = {
   transfer: { sold: Kobo; received: Kobo; matches: boolean };
   /** POS money goes straight to the shop's account, so nothing is handed over for it. */
   pos: Kobo;
+  /** Sold on Pay later: the customer owes it, so it is not in the drawer. */
+  payLater: Kobo;
+  /** Money customers paid today for earlier Pay later sales (already inside cash and transfer above). */
+  collected: Kobo;
 };
+
+/** Money taken in for earlier Pay later sales, by how it was paid. */
+export type Collected = Partial<Record<MoneyInMethod, Kobo>>;
 
 /**
  * Live line under the salesperson's fields: "Matches your sales" or "₦500 less than your sales".
  * Cash is counted notes and coins; transfers are what reached the shop's account.
+ * Pay later is never expected in the drawer. Money collected for an earlier Pay later sale is.
  */
 export function checkMyDay(
-  soldBy: Record<PaymentMethod, Kobo>,
+  soldBy: Record<MoneyInMethod, Kobo> & { later?: Kobo },
   handed: { cash: Kobo; transfer: Kobo },
+  collectedBy: Collected = {},
 ): MyDayCheck {
-  const cash = { sold: soldBy.cash, handedOver: handed.cash, matches: soldBy.cash === handed.cash };
-  const transfer = { sold: soldBy.transfer, received: handed.transfer, matches: soldBy.transfer === handed.transfer };
-  const difference = handed.cash + handed.transfer - (soldBy.cash + soldBy.transfer);
-  const nothingSold = soldBy.cash + soldBy.transfer + soldBy.pos === 0;
+  const expectCash = soldBy.cash + (collectedBy.cash ?? 0);
+  const expectTransfer = soldBy.transfer + (collectedBy.transfer ?? 0);
+  const payLater = soldBy.later ?? 0;
+  const collected = (collectedBy.cash ?? 0) + (collectedBy.transfer ?? 0) + (collectedBy.pos ?? 0);
+  const cash = { sold: expectCash, handedOver: handed.cash, matches: expectCash === handed.cash };
+  const transfer = { sold: expectTransfer, received: handed.transfer, matches: expectTransfer === handed.transfer };
+  const difference = handed.cash + handed.transfer - (expectCash + expectTransfer);
+  const nothingSold = soldBy.cash + soldBy.transfer + soldBy.pos + payLater + collected === 0;
 
   let status: MyDayCheck['status'];
   if (nothingSold && difference === 0) status = 'no-sales';
@@ -39,7 +52,7 @@ export function checkMyDay(
   // on the short side so the owner looks, rather than silently calling it a match.
   else status = cash.handedOver < cash.sold ? 'less' : 'more';
 
-  return { status, difference, cash, transfer, pos: soldBy.pos };
+  return { status, difference, cash, transfer, pos: soldBy.pos + (collectedBy.pos ?? 0), payLater, collected };
 }
 
 /* ---------- Owner: Handover check (screens 23–24) ---------- */
@@ -64,6 +77,10 @@ export type HandoverCheck = {
   recorded: Kobo;
   /** Cash handed over + transfers received + POS. */
   handedOver: Kobo;
+  /** Sold on Pay later: customers owe it, so it isn't expected today and isn't missing. */
+  payLater: Kobo;
+  /** Collected today for earlier Pay later sales: expected on top of today's sales. */
+  collected: Kobo;
   /** "₦4,500 unaccounted for". 0 when nothing is missing. */
   moneyMissing: Kobo;
   /** More came in than expected (e.g. a sale recorded for stock not yet entered). */
@@ -74,19 +91,21 @@ export type HandoverCheck = {
 
 /**
  * Three inputs, one check: expected vs recorded vs handed over.
- * moneyMissing = expected − price changes − handed over (never below 0).
+ * moneyMissing = expected − price changes − Pay later + collected − handed over (never below 0).
  */
 export function checkHandover(input: {
   movements: readonly ItemMovement[];
   recorded: Kobo;
   priceChanges: Kobo;
-  handedOver: Record<PaymentMethod, Kobo>;
+  handedOver: Record<MoneyInMethod, Kobo>;
+  payLater?: Kobo;
+  collected?: Kobo;
 }): HandoverCheck {
-  const { movements, recorded, priceChanges } = input;
+  const { movements, recorded, priceChanges, payLater = 0, collected = 0 } = input;
   const expected = sum(movements.map((m) => m.leftShelf * m.listPrice));
   const handedOver = input.handedOver.cash + input.handedOver.transfer + input.handedOver.pos;
 
-  const shouldHave = expected - priceChanges;
+  const shouldHave = expected - priceChanges - payLater + collected;
   const moneyMissing = Math.max(shouldHave - handedOver, 0);
   const over = Math.max(handedOver - shouldHave, 0);
 
@@ -95,12 +114,12 @@ export function checkHandover(input: {
     .map((m) => ({ itemId: m.itemId, pieces: m.leftShelf - m.sold, value: (m.leftShelf - m.sold) * m.listPrice }));
 
   let status: HandoverCheck['status'];
-  if (expected === 0 && recorded === 0 && handedOver === 0) status = 'no-sales';
+  if (expected === 0 && recorded === 0 && handedOver === 0 && collected === 0) status = 'no-sales';
   else if (moneyMissing > 0) status = 'money-missing';
   else if (over > 0) status = 'over';
   else status = 'matches';
 
-  return { status, expected, priceChanges, recorded, handedOver, moneyMissing, over, itemsNotRecorded };
+  return { status, expected, priceChanges, recorded, handedOver, payLater, collected, moneyMissing, over, itemsNotRecorded };
 }
 
 /* ---------- Staff month (screen 25) ---------- */

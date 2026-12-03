@@ -4,7 +4,9 @@ import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Icon, NairaText } from '@/components/ui';
-import { paymentText, saleTotalOf } from '@/data/selectors';
+import { customerName, paymentText, saleTotalOf } from '@/data/selectors';
+import { payLaterAmount } from '@/domain';
+import { formatKobo } from '@/lib/naira';
 import { useShop } from '@/data/store';
 import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
@@ -29,6 +31,11 @@ export default function SaleSavedScreen() {
             <NairaText amount={saleTotalOf(sale)} size="heading" tone="green" />
             <Text className="font-display text-heading text-green-ink">· {paymentText(sale)}</Text>
           </View>
+        ) : null}
+        {sale?.customerId ? (
+          <Text className="text-center font-label text-label text-amber-ink">
+            {customerName(data, sale.customerId)} owes {formatKobo(payLaterAmount(sale.payments))}. Not in your end of day.
+          </Text>
         ) : null}
         <Text className="text-center font-body text-body text-ink-muted">
           Saved on this phone. It will sync when you have data.

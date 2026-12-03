@@ -45,8 +45,9 @@ export default function HandoverScreen() {
   const s = handoverSummary(data, handover);
   const { check } = s;
   const name = personName(data, handover.staffId);
-  const cashShort = Math.max(s.sold.cash - handover.cash, 0);
-  const transferShort = Math.max(s.sold.transfer - handover.transfer, 0);
+  // Expected in hand includes money collected for earlier Pay later sales.
+  const cashShort = Math.max(s.mine.cash.sold - handover.cash, 0);
+  const transferShort = Math.max(s.mine.transfer.sold - handover.transfer, 0);
 
   const decide = (decision: 'accepted' | 'flagged') => {
     decideHandover(handover.id, decision, note);
@@ -76,6 +77,8 @@ export default function HandoverScreen() {
             />
           ) : null}
           <Row label="Recorded in the app" amount={check.recorded} />
+          {check.payLater ? <Row label="Pay later · customers owe, not expected today" amount={check.payLater} /> : null}
+          {check.collected ? <Row label="Collected for earlier Pay later sales" amount={check.collected} /> : null}
           <View className="border-t border-paper-line pt-2">
             <Row label="Cash handed over" amount={handover.cash} />
             <Row label="Transfers received" amount={handover.transfer} />
@@ -96,8 +99,8 @@ export default function HandoverScreen() {
             tone="red"
             title={`${formatKobo(check.moneyMissing)} is missing`}
             message={[
-              cashShort ? `Cash: ${formatKobo(handover.cash)} handed over of ${formatKobo(s.sold.cash)} recorded.` : '',
-              transferShort ? `Transfers: ${formatKobo(handover.transfer)} received of ${formatKobo(s.sold.transfer)} recorded.` : '',
+              cashShort ? `Cash: ${formatKobo(handover.cash)} handed over of ${formatKobo(s.mine.cash.sold)} expected.` : '',
+              transferShort ? `Transfers: ${formatKobo(handover.transfer)} received of ${formatKobo(s.mine.transfer.sold)} expected.` : '',
             ]
               .filter(Boolean)
               .join(' ')}

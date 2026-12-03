@@ -6,18 +6,25 @@ import { Text, View } from 'react-native';
 
 import { BottomSheet, Button, Card, ChipGroup, NairaInput, NairaText, StatusCard } from '@/components/ui';
 import { PRICE_REASONS } from '@/data/labels';
+import { customerName } from '@/data/selectors';
+import { useShop } from '@/data/store';
 import type { Item } from '@/data/types';
 import {
   checkPayments,
   checkPriceChange,
   fillRemaining,
+  needsCustomer,
   payAllWith,
+  payLaterAmount,
   sellingBelowCost,
   type Kobo,
+  type MoneyInMethod,
   type Payment,
   type PriceChangeReason,
 } from '@/domain';
 import { formatKobo } from '@/lib/naira';
+
+import { CustomerPicker } from './CustomerPicker';
 
 /* ---------- How did they pay? ---------- */
 
@@ -26,16 +33,40 @@ export const PAY_OPTIONS = [
   { value: 'transfer', label: 'Transfer' },
   { value: 'pos', label: 'POS' },
   { value: 'split', label: 'Split' },
+  { value: 'later', label: 'Pay later' },
 ] as const;
 export type PayChoice = (typeof PAY_OPTIONS)[number]['value'];
 
-/** What the payment chips and split fields hold while the screen is open. */
-export type PaymentDraft = { pay: PayChoice; splitCash: Kobo | null; splitPos: Kobo | null };
+const NOW_OPTIONS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'pos', label: 'POS' },
+] as const satisfies readonly { value: MoneyInMethod; label: string }[];
 
-export const NEW_PAYMENT: PaymentDraft = { pay: 'cash', splitCash: null, splitPos: null };
+/** What the payment chips and fields hold while the screen is open. */
+export type PaymentDraft = {
+  pay: PayChoice;
+  splitCash: Kobo | null;
+  splitPos: Kobo | null;
+  /** Pay later: who owes. */
+  customerId: string | null;
+  /** Pay later: part paid now (optional), and how. */
+  paidNow: Kobo | null;
+  paidNowMethod: MoneyInMethod;
+};
 
-/** Split: cash and POS are typed, transfer takes whatever is left. */
+export const NEW_PAYMENT: PaymentDraft = { pay: 'cash', splitCash: null, splitPos: null, customerId: null, paidNow: null, paidNowMethod: 'cash' };
+
+/** Split: cash and POS are typed, transfer takes whatever is left. Pay later: anything paid now, the rest owed. */
 export function paymentsFromDraft(total: Kobo, draft: PaymentDraft): Payment[] {
+  if (draft.pay === 'later') {
+    const now = draft.paidNow ?? 0;
+    if (now <= 0) return payAllWith(total, 'later');
+    return [
+      { method: draft.paidNowMethod, amount: now },
+      { method: 'later', amount: total - now },
+    ];
+  }
   if (draft.pay !== 'split') return payAllWith(total, draft.pay);
   return fillRemaining(
     total,
@@ -47,10 +78,23 @@ export function paymentsFromDraft(total: Kobo, draft: PaymentDraft): Payment[] {
   );
 }
 
+/** Confirm is allowed when the money adds up and, for Pay later, the customer is chosen. */
+export function paymentReady(total: Kobo, draft: PaymentDraft): boolean {
+  const payments = paymentsFromDraft(total, draft);
+  return checkPayments(total, payments).ok && (!needsCustomer(payments) || Boolean(draft.customerId));
+}
+
 /** Opening Fix sale: show how the sale was paid. */
-export function draftFromPayments(payments: readonly Payment[]): PaymentDraft {
-  if (payments.length === 1) return { pay: payments[0].method, splitCash: null, splitPos: null };
+export function draftFromPayments(payments: readonly Payment[], customerId?: string): PaymentDraft {
+  const base = { ...NEW_PAYMENT, customerId: customerId ?? null };
+  const later = payments.find((p) => p.method === 'later');
+  if (later) {
+    const now = payments.find((p) => p.method !== 'later');
+    return { ...base, pay: 'later', paidNow: now?.amount ?? null, paidNowMethod: now && now.method !== 'later' ? now.method : 'cash' };
+  }
+  if (payments.length === 1) return { ...base, pay: payments[0].method as PayChoice };
   return {
+    ...base,
     pay: 'split',
     splitCash: payments.find((p) => p.method === 'cash')?.amount ?? null,
     splitPos: payments.find((p) => p.method === 'pos')?.amount ?? null,
@@ -66,14 +110,54 @@ export function PaymentPicker({
   draft: PaymentDraft;
   onChange: (next: PaymentDraft) => void;
 }) {
+  const { data } = useShop();
   const payments = paymentsFromDraft(total, draft);
   const check = checkPayments(total, payments);
   const autoTransfer = payments.find((p) => p.method === 'transfer')?.amount ?? 0;
+  const owes = payLaterAmount(payments);
 
   return (
     <>
       <Text className="font-label text-label text-ink">How did they pay?</Text>
       <ChipGroup label="How did they pay?" options={PAY_OPTIONS} value={draft.pay} onChange={(pay) => onChange({ ...draft, pay })} />
+      {draft.pay === 'later' ? (
+        <Card>
+          <CustomerPicker value={draft.customerId} onChange={(customerId) => onChange({ ...draft, customerId })} />
+          <NairaInput
+            label="Paid some now? (optional)"
+            helper="Leave empty if they pay nothing today"
+            value={draft.paidNow}
+            onChange={(paidNow) => onChange({ ...draft, paidNow })}
+            placeholder="0"
+          />
+          {draft.paidNow ? (
+            <ChipGroup
+              label="How they paid the part now"
+              options={NOW_OPTIONS}
+              value={draft.paidNowMethod}
+              onChange={(paidNowMethod) => onChange({ ...draft, paidNowMethod })}
+            />
+          ) : null}
+          {check.problem === 'empty-payment' || check.problem === 'over' ? (
+            <StatusCard
+              tone="red"
+              title="That's the whole sale or more"
+              message={`If they pay all ${formatKobo(total)} now, choose Cash, Transfer or POS instead.`}
+            />
+          ) : (
+            <StatusCard
+              tone="amber"
+              icon="info"
+              title={`${draft.customerId ? customerName(data, draft.customerId) : 'The customer'} will owe ${formatKobo(owes)}`}
+              message={
+                draft.customerId
+                  ? 'The owner sees it in "Who owes you". It is not expected in your end of day.'
+                  : 'Choose who is buying to confirm the sale.'
+              }
+            />
+          )}
+        </Card>
+      ) : null}
       {draft.pay === 'split' ? (
         <Card>
           <NairaInput label="Cash" value={draft.splitCash} onChange={(splitCash) => onChange({ ...draft, splitCash })} placeholder="0" />

@@ -3,7 +3,7 @@
  * so swapping sample data for the real database changes the store, not the screens.
  * All money is whole kobo.
  */
-import type { Kobo, Payment, PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
+import type { DifferenceReason, Kobo, MoneyInMethod, Payment, PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
 
 export type StaffRole = 'owner' | 'manager' | 'salesperson';
 
@@ -27,6 +27,8 @@ export type Item = {
   lastCost: Kobo;
   sellingPrice: Kobo;
   lowStockLevel: number;
+  /** When it was added to the shop, so a new product isn't called "not selling" before it has had a chance. */
+  addedAt?: Date;
 };
 
 export type Batch = { id: string; itemId: string; pieces: number; totalCost: Kobo; at: Date; byId: string };
@@ -66,7 +68,26 @@ export type Sale = {
   edits?: SaleEditRecord[];
   /** A salesperson asked the owner to void this sale. Only the owner can void. */
   voidRequest?: { at: Date; byId: string; reason: VoidRequestReason };
+  /** Who owes the Pay later part. Required when any payment is Pay later. */
+  customerId?: string;
 };
+
+/** A customer who has bought on Pay later. Only kept so the shop knows who owes what. */
+export type Customer = { id: string; name: string; phone?: string; addedAt: Date; addedById: string };
+
+/** Money a customer paid towards what they owe. Not a sale: money made and stock don't change. */
+export type DebtPayment = { id: string; customerId: string; amount: Kobo; method: MoneyInMethod; at: Date; byId: string };
+
+/** A finished stock check: what the records said, what was counted, and why any difference. */
+export type StockCheckRecord = {
+  id: string;
+  at: Date;
+  byId: string;
+  rows: { itemId: string; recorded: number; counted: number; unitCost: Kobo; reason?: DifferenceReason }[];
+};
+
+/** A stock check in progress. "Save and finish later" keeps it. */
+export type StockCheckDraft = { startedAt: Date; itemIds: string[]; counts: Record<string, number> };
 
 export type SaleEditRecord = {
   at: Date;
@@ -122,4 +143,7 @@ export type ShopData = {
   expenses: Expense[];
   handovers: Handover[];
   priceChanges: PriceChange[];
+  customers: Customer[];
+  debtPayments: DebtPayment[];
+  stockChecks: StockCheckRecord[];
 };

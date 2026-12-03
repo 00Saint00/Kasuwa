@@ -6,7 +6,7 @@
 import { naira, payAllWith, soldByMethod, type Payment } from '@/domain';
 import { daysAgo } from '@/lib/time';
 
-import type { Batch, Expense, Family, Handover, Item, Person, Sale, ShopData } from './types';
+import type { Batch, Customer, DebtPayment, Expense, Family, Handover, Item, Person, Sale, ShopData } from './types';
 
 const DAYS_OF_HISTORY = 60;
 
@@ -144,6 +144,68 @@ export function createSampleShop(now: Date): ShopData {
   // Last sale of today hasn't reached the internet yet.
   if (today.length) today[today.length - 1].synced = false;
 
+  // Pay later customers:
+  // - Mama Chidi took ₦4,500 of goods from Amaka 3 days ago and paid ₦2,500 cash yesterday: still owes ₦2,000.
+  // - Mr Emeka took two Milo 12 days ago, paid ₦1,200 cash then and the rest in two payments: paid in full.
+  // - Iya Basira took 5 Coke from Tunde today: owes ₦1,750.
+  const at = (d: number, hour: number) => new Date(daysAgo(now, d).getTime() + hour * 3600_000);
+  const line = (itemId: string, qty: number) => {
+    const s = seeds.find((x) => x.id === itemId)!;
+    return { itemId, qty, listPrice: naira(s.sell), unitPrice: naira(s.sell), unitCost: naira(s.cost) };
+  };
+  const customers: Customer[] = [
+    { id: 'cust-mama-chidi', name: 'Mama Chidi', phone: '0803 555 0147', addedAt: at(3, 15), addedById: 'amaka' },
+    { id: 'cust-emeka', name: 'Mr Emeka', addedAt: at(12, 11), addedById: 'tunde' },
+    { id: 'cust-iya-basira', name: 'Iya Basira', addedAt: at(0, 0.5), addedById: 'tunde' },
+  ];
+  const credit: Sale[] = [
+    {
+      id: 'sale-later-chidi',
+      at: at(3, 15),
+      staffId: 'amaka',
+      customerId: 'cust-mama-chidi',
+      lines: [line('indomie-chicken', 10), line('peak-sachet', 5)],
+      payments: [{ method: 'later', amount: naira(4_500) }],
+      voided: false,
+      synced: true,
+    },
+    {
+      id: 'sale-later-emeka',
+      at: at(12, 11),
+      staffId: 'tunde',
+      customerId: 'cust-emeka',
+      lines: [line('milo-400g', 2)],
+      payments: [
+        { method: 'cash', amount: naira(1_200) },
+        { method: 'later', amount: naira(4_000) },
+      ],
+      voided: false,
+      synced: true,
+    },
+  ];
+  // Today's only if the day has started long enough ago (sample data is made fresh on every open).
+  const basiraAt = new Date(Math.min(at(0, 0.5).getTime(), now.getTime() - 60_000));
+  if (basiraAt >= daysAgo(now, 0)) {
+    credit.push({
+      id: 'sale-later-basira',
+      at: basiraAt,
+      staffId: 'tunde',
+      customerId: 'cust-iya-basira',
+      lines: [line('coke-50cl', 5)],
+      payments: [{ method: 'later', amount: naira(1_750) }],
+      voided: false,
+      synced: true,
+    });
+  }
+  sales.push(...credit);
+  sales.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  const debtPayments: DebtPayment[] = [
+    { id: 'debt-chidi-1', customerId: 'cust-mama-chidi', amount: naira(2_500), method: 'cash', at: at(1, 17), byId: 'amaka' },
+    { id: 'debt-emeka-1', customerId: 'cust-emeka', amount: naira(2_000), method: 'transfer', at: at(9, 10), byId: 'ngozi' },
+    { id: 'debt-emeka-2', customerId: 'cust-emeka', amount: naira(2_000), method: 'cash', at: at(6, 18), byId: 'ngozi' },
+  ];
+
   const expenses: Expense[] = [];
   for (let d = DAYS_OF_HISTORY; d >= 0; d -= 1) {
     const at = new Date(daysAgo(now, d).getTime() + 12 * 3600_000);
@@ -167,14 +229,19 @@ export function createSampleShop(now: Date): ShopData {
       const theirs = sales.filter((s) => s.staffId === staffId && s.at >= from && s.at < to);
       if (!theirs.length) continue;
       const sold = soldByMethod(theirs);
+      const handoverAt = new Date(from.getTime() + 20 * 3600_000 + 30 * 60_000);
+      // Money collected for earlier Pay later sales is handed over with the day's cash and transfers.
+      const took = debtPayments.filter((p) => p.byId === staffId && p.at >= from && p.at <= handoverAt);
+      const tookCash = took.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
+      const tookTransfer = took.filter((p) => p.method === 'transfer').reduce((t, p) => t + p.amount, 0);
       const short = staffId === 'amaka' ? (d === 1 ? naira(4_500) : d === 4 ? naira(2_500) : 0) : 0;
       handovers.push({
         id: `handover-${staffId}-${d}`,
         staffId,
         from,
-        at: new Date(from.getTime() + 20 * 3600_000 + 30 * 60_000),
-        cash: Math.max(sold.cash - short, 0),
-        transfer: sold.transfer,
+        at: handoverAt,
+        cash: Math.max(sold.cash + tookCash - short, 0),
+        transfer: sold.transfer + tookTransfer,
         note: staffId === 'amaka' && d === 1 ? 'A customer said she would pay tomorrow.' : undefined,
         decision: d === 1 ? 'waiting' : 'accepted',
         ownerNote: staffId === 'amaka' && d === 4 ? 'She said some sachets were damaged in the rain.' : undefined,
@@ -192,5 +259,8 @@ export function createSampleShop(now: Date): ShopData {
     expenses,
     handovers,
     priceChanges: [],
+    customers,
+    debtPayments,
+    stockChecks: [],
   };
 }

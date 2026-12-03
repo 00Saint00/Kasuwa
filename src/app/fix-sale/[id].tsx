@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { draftFromPayments, PaymentPicker, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
+import { draftFromPayments, PaymentPicker, paymentReady, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
 import { Button, Card, ChipGroup, EmptyState, Icon, NairaText, QuantityStepper, ScreenHeader, StatusCard, useToast } from '@/components/ui';
 import { EDIT_REASONS, reasonLabel } from '@/data/labels';
 import { findItem, isHandedOver, itemTitle, saleChangeText } from '@/data/selectors';
@@ -36,7 +36,7 @@ export default function FixSaleScreen() {
   const sale = data.sales.find((s) => s.id === id);
 
   const [lines, setLines] = useState<SaleLineRecord[]>(() => sale?.lines ?? []);
-  const [payDraft, setPayDraft] = useState(() => draftFromPayments(sale?.payments ?? []));
+  const [payDraft, setPayDraft] = useState(() => draftFromPayments(sale?.payments ?? [], sale?.customerId));
   const [reason, setReason] = useState<SaleEditReason | null>(null);
   const [pricing, setPricing] = useState<SaleLineRecord | null>(null);
 
@@ -63,12 +63,13 @@ export default function FixSaleScreen() {
   const total = saleTotal(lines);
   const payments = paymentsFromDraft(total, payDraft);
   const check = checkSaleEdit(sale, { lines, payments }, reason);
+  const canSave = check.ok && paymentReady(total, payDraft);
   const setQty = (itemId: string, qty: number) =>
     setLines((ls) => (qty <= 0 ? ls.filter((l) => l.itemId !== itemId) : ls.map((l) => (l.itemId === itemId ? { ...l, qty } : l))));
 
   const save = () => {
-    if (!check.ok || !reason) return;
-    editSale(sale.id, lines, payments, personId, reason);
+    if (!canSave || !reason) return;
+    editSale(sale.id, lines, payments, personId, reason, payDraft.customerId ?? undefined);
     toast.show(byOwner ? 'Sale fixed' : 'Sale fixed. The owner will see the change.');
     router.back();
   };
@@ -78,6 +79,8 @@ export default function FixSaleScreen() {
       ? 'Change something to save.'
       : check.problem === 'payments'
         ? `Payments must add up to ${formatKobo(total)}.`
+        : check.ok && !canSave
+          ? 'Choose who owes the Pay later part.'
         : check.problem === 'choose-a-reason'
           ? 'Choose a reason to save.'
           : null;
@@ -172,7 +175,7 @@ export default function FixSaleScreen() {
           <NairaText amount={total} size="title" />
         </View>
         {hint ? <Text className="text-center font-body text-small text-ink-muted">{hint}</Text> : null}
-        <Button label="Save fix" icon="check-circle" disabled={!check.ok} onPress={save} />
+        <Button label="Save fix" icon="check-circle" disabled={!canSave} onPress={save} />
       </View>
 
       {pricing ? (

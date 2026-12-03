@@ -5,6 +5,15 @@
 import {
   checkHandover,
   checkMyDay,
+  customerBalance,
+  DAYS_BEFORE_RANKINGS,
+  familyShares,
+  notSelling,
+  payLaterAmount,
+  rankItems,
+  type SellerSort,
+  type Collected,
+  type CustomerBalance,
   moneySpent,
   soldByMethod,
   staffMonth,
@@ -24,10 +33,12 @@ import {
 import { formatKobo } from '@/lib/naira';
 import { daysAgo, periodStart, startOfDay, type Period } from '@/lib/time';
 
-import type { Handover, Item, Sale, ShopData } from './types';
+import type { Customer, DebtPayment, Handover, Item, Sale, ShopData } from './types';
 
 export const itemTitle = (data: ShopData, item: Item) => {
   const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
+  // "Milo 400g" in the Milo family stays "Milo 400g", not "Milo Milo 400g".
+  if (family && item.name.toLowerCase().startsWith(family.toLowerCase())) return item.name;
   return `${family} ${item.name}`.trim();
 };
 
@@ -77,10 +88,36 @@ export function piecesSold(data: ShopData, itemId: string, from: Date): number {
   );
 }
 
-/** Items with stock on the shelf that haven't sold in 14 days. */
+/** When each item last sold (voided sales left out). */
+export function lastSoldAt(data: ShopData): Map<string, Date> {
+  const last = new Map<string, Date>();
+  for (const s of keptSales(data.sales))
+    for (const l of s.lines) {
+      const was = last.get(l.itemId);
+      if (!was || s.at > was) last.set(l.itemId, s.at);
+    }
+  return last;
+}
+
+/** Items with stock on the shelf that haven't sold in NOT_SELLING_DAYS (3 weeks). */
 export function notSellingIds(data: ShopData, now: Date): Set<string> {
-  const from = daysAgo(now, 14);
-  return new Set(data.items.filter((i) => i.pieces > 0 && piecesSold(data, i.id, from) === 0).map((i) => i.id));
+  return new Set(notSelling(data.items, lastSoldAt(data), now).map((r) => r.itemId));
+}
+
+/** Best and slow sellers for a period (screen 19). */
+export function bestAndSlow(data: ShopData, period: Period, sort: SellerSort, now: Date) {
+  const lines = keptSales(salesBetween(data, periodStart(period, now))).flatMap((s) => s.lines);
+  const rankings = rankItems(lines, data.items.map((i) => i.id), sort);
+  const families = familyShares(rankings, (id) => findItem(data, id)?.familyId ?? '');
+  const first = data.sales.reduce<Date | null>((min, s) => (!min || s.at < min ? s.at : min), null);
+  return {
+    rankings,
+    families,
+    notSelling: notSelling(data.items, lastSoldAt(data), now),
+    /** Fewer than a week of sales: "Check back in a week". */
+    tooEarly: !first || first > daysAgo(now, DAYS_BEFORE_RANKINGS),
+    soldAnything: lines.length > 0,
+  };
 }
 
 export type TopSeller = { item: Item; qty: number; value: Kobo };
@@ -112,7 +149,7 @@ export function saleItemsText(data: ShopData, sale: Sale): string {
 
 export const saleTotalOf = (sale: Sale): Kobo => sum(sale.lines.map((l) => l.qty * l.unitPrice));
 
-const METHOD_LABEL = { cash: 'Cash', transfer: 'Transfer', pos: 'POS' } as const;
+const METHOD_LABEL = { cash: 'Cash', transfer: 'Transfer', pos: 'POS', later: 'Pay later' } as const;
 
 /** "Cash", "Cash + Transfer". */
 export const paymentText = (sale: Sale) => sale.payments.map((p) => METHOD_LABEL[p.method]).join(' + ');
@@ -161,6 +198,25 @@ export function saleChangeText(data: ShopData, change: SaleChange): string {
 /* ---------- End of day and handovers ---------- */
 
 const covers = (h: Handover, sale: Sale) => sale.staffId === h.staffId && sale.at >= h.from && sale.at <= h.at;
+const coversPayment = (h: Handover, p: DebtPayment) => p.byId === h.staffId && p.at >= h.from && p.at <= h.at;
+
+/** Money taken in by each method from Pay later customers, in a list of payments. */
+export function collectedByMethod(payments: readonly DebtPayment[]): Required<Collected> {
+  const out = { cash: 0, transfer: 0, pos: 0 };
+  for (const p of payments) out[p.method] += p.amount;
+  return out;
+}
+
+/** Payments received a handover covers. */
+export const paymentsInHandover = (data: ShopData, h: Handover) => data.debtPayments.filter((p) => coversPayment(h, p));
+
+/** Payments received today by this person that aren't in a handover yet. */
+export function paymentsNotHandedOver(data: ShopData, staffId: string, now: Date): DebtPayment[] {
+  const today = startOfDay(now);
+  return data.debtPayments.filter(
+    (p) => p.byId === staffId && p.at >= today && !data.handovers.some((h) => coversPayment(h, p)),
+  );
+}
 
 /** The salesperson's own handovers, oldest first. */
 export const handoversOf = (data: ShopData, staffId: string) =>
@@ -210,6 +266,9 @@ export type HandoverSummary = {
   check: HandoverCheck;
   priceChangeCount: number;
   editedCount: number;
+  /** Money collected for earlier Pay later sales, by method. */
+  collected: Required<Collected>;
+  collectedPayments: DebtPayment[];
 };
 
 /**
@@ -225,19 +284,26 @@ export function handoverSummary(data: ShopData, h: Handover): HandoverSummary {
   const movements = lines.map((l) => ({ itemId: l.itemId, leftShelf: l.qty, sold: l.qty, listPrice: l.listPrice }));
   const expected = sum(lines.map((l) => l.qty * l.listPrice));
   const recorded = sum(kept.map(saleTotalOf));
+  const collectedPayments = paymentsInHandover(data, h);
+  const collected = collectedByMethod(collectedPayments);
   return {
     handover: h,
     sales,
     sold,
-    mine: checkMyDay(sold, { cash: h.cash, transfer: h.transfer }),
+    mine: checkMyDay(sold, { cash: h.cash, transfer: h.transfer }, collected),
     check: checkHandover({
       movements,
       recorded,
       priceChanges: expected - recorded,
-      handedOver: { cash: h.cash, transfer: h.transfer, pos: sold.pos },
+      // POS goes straight to the shop's account, whether for a sale or an old Pay later.
+      handedOver: { cash: h.cash, transfer: h.transfer, pos: sold.pos + collected.pos },
+      payLater: sold.later,
+      collected: collected.cash + collected.transfer + collected.pos,
     }),
     priceChangeCount: lines.filter((l) => l.unitPrice !== l.listPrice).length,
     editedCount: sales.filter(wasEdited).length,
+    collected,
+    collectedPayments,
   };
 }
 
@@ -298,3 +364,35 @@ export function handoverLine(check: Pick<HandoverCheck, 'status' | 'moneyMissing
   if (check.status === 'no-sales') return 'No sales';
   return 'Money matched';
 }
+
+/* ---------- Pay later: who owes you ---------- */
+
+export const findCustomer = (data: ShopData, id: string | undefined) => (id ? data.customers.find((c) => c.id === id) : undefined);
+
+export const customerName = (data: ShopData, id: string | undefined) => findCustomer(data, id)?.name ?? 'Customer';
+
+/** Pay later sales for a customer, oldest first (voided ones included so they show in the report). */
+export const customerSales = (data: ShopData, customerId: string) =>
+  data.sales.filter((s) => s.customerId === customerId && payLaterAmount(s.payments) > 0).sort((a, b) => a.at.getTime() - b.at.getTime());
+
+export const customerPayments = (data: ShopData, customerId: string) =>
+  data.debtPayments.filter((p) => p.customerId === customerId).sort((a, b) => a.at.getTime() - b.at.getTime());
+
+export type CustomerRow = { customer: Customer } & CustomerBalance;
+
+export const balanceOf = (data: ShopData, customer: Customer): CustomerRow => ({
+  customer,
+  ...customerBalance(customerSales(data, customer.id), customerPayments(data, customer.id)),
+});
+
+/** Customers who still owe, longest owing first; and those who have paid off, most recent first. */
+export function whoOwes(data: ShopData) {
+  const rows = data.customers.map((c) => balanceOf(data, c));
+  const owing = rows.filter((r) => r.owed > 0).sort((a, b) => a.owedSince!.getTime() - b.owedSince!.getTime());
+  const paidOff = rows.filter((r) => r.paidInFullOn).sort((a, b) => b.paidInFullOn!.getTime() - a.paidInFullOn!.getTime());
+  return { owing, paidOff, total: sum(owing.map((r) => r.owed)) };
+}
+
+/** Pay later given today (money made today that nobody has handed over yet). */
+export const payLaterToday = (data: ShopData, now: Date) =>
+  keptSales(salesBetween(data, startOfDay(now))).filter((s) => payLaterAmount(s.payments) > 0);

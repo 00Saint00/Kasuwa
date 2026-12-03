@@ -31,7 +31,9 @@ import { useSession } from '@/lib/session';
 type Unit = 'packs' | 'pieces';
 
 export default function AddStockScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  // Straight from New product: no prices yet.
+  const isNew = fresh === '1';
   const { data, addStock } = useShop();
   const { personId } = useSession();
   const toast = useToast();
@@ -40,8 +42,8 @@ export default function AddStockScreen() {
   const perPack = item?.piecesPerPack ?? 1;
   const [unit, setUnit] = useState<Unit>(perPack > 1 ? 'packs' : 'pieces');
   const [count, setCount] = useState(1);
-  const [costEach, setCostEach] = useState<Kobo | null>(item ? item.lastCost * (perPack > 1 ? perPack : 1) : null);
-  const [selling, setSelling] = useState<Kobo | null>(item?.sellingPrice ?? null);
+  const [costEach, setCostEach] = useState<Kobo | null>(item && item.lastCost > 0 ? item.lastCost * (perPack > 1 ? perPack : 1) : null);
+  const [selling, setSelling] = useState<Kobo | null>(item && item.sellingPrice > 0 ? item.sellingPrice : null);
   const [asking, setAsking] = useState(false);
   const [askedAlready, setAskedAlready] = useState(false);
 
@@ -73,7 +75,9 @@ export default function AddStockScreen() {
   const save = (price: Kobo, why?: string) => {
     addStock({ itemId: item.id, pieces, totalCost, sellingPrice: price, byId: personId, why });
     toast.show(`${pieces} ${pieces === 1 ? 'piece' : 'pieces'} added`);
-    router.back();
+    // A new product goes back to the Stock tab, where it now shows; otherwise back to where Add stock was opened.
+    if (isNew) router.dismissTo('/stock');
+    else router.back();
   };
 
   const onSave = () => {
@@ -82,13 +86,13 @@ export default function AddStockScreen() {
       setAsking(true);
       return;
     }
-    save(selling, selling !== item.sellingPrice ? `Changed when adding stock (cost ${formatKobo(costPiece)} a piece)` : undefined);
+    save(selling, selling !== item.sellingPrice && item.sellingPrice > 0 ? `Changed when adding stock (cost ${formatKobo(costPiece)} a piece)` : undefined);
   };
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
-        <ScreenHeader title="Add stock" back />
+        <ScreenHeader title={isNew ? 'First stock' : 'Add stock'} subtitle={isNew ? 'Step 2 of 2' : undefined} back />
 
         <Card>
           <View className="flex-row items-center gap-3">
@@ -99,9 +103,11 @@ export default function AddStockScreen() {
                 {perPack > 1 ? `${packLabel.slice(0, -1)} of ${perPack} pieces` : `Sold by the ${packWord}`} · {item.pieces} left
               </Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Change product" onPress={() => router.back()} className="min-h-tap justify-center">
-              <Text className="font-label text-label text-green-ink">Change</Text>
-            </Pressable>
+            {!isNew ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Change product" onPress={() => router.back()} className="min-h-tap justify-center">
+                <Text className="font-label text-label text-green-ink">Change</Text>
+              </Pressable>
+            ) : null}
           </View>
         </Card>
 
@@ -130,7 +136,7 @@ export default function AddStockScreen() {
           onChange={setCostEach}
           placeholder="0"
         />
-        <NairaInput label="Selling price per piece" helper={`Now ${formatKobo(item.sellingPrice)}`} value={selling} onChange={setSelling} placeholder="0" />
+        <NairaInput label="Selling price per piece" helper={item.sellingPrice > 0 ? `Now ${formatKobo(item.sellingPrice)}` : 'What a customer pays for one piece'} value={selling} onChange={setSelling} placeholder="0" />
 
         {compare.kind === 'paid-more' ? (
           <StatusCard

@@ -8,12 +8,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, EmptyState, Icon, NairaText, QuantityStepper, ScreenHeader, StatusCard } from '@/components/ui';
-import { NEW_PAYMENT, PaymentPicker, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
+import { NEW_PAYMENT, PaymentPicker, paymentReady, paymentsFromDraft, PriceSheet } from '@/components/shop/SaleParts';
 import { reasonLabel } from '@/data/labels';
 import { findItem, itemTitle } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { CartLine } from '@/data/types';
-import { checkPayments, saleTotal, shelfWarning } from '@/domain';
+import { needsCustomer, saleTotal, shelfWarning } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/time';
@@ -28,7 +28,7 @@ export default function CartScreen() {
 
   const total = saleTotal(cart);
   const payments = paymentsFromDraft(total, payDraft);
-  const check = checkPayments(total, payments);
+  const ready = paymentReady(total, payDraft);
 
   if (cart.length === 0) {
     return (
@@ -40,7 +40,7 @@ export default function CartScreen() {
   }
 
   const confirm = () => {
-    const sale = recordSale(personId, payments);
+    const sale = recordSale(personId, payments, needsCustomer(payments) ? (payDraft.customerId ?? undefined) : undefined);
     router.replace({ pathname: '/record-sale/saved', params: { id: sale.id } });
   };
 
@@ -104,7 +104,7 @@ export default function CartScreen() {
           <Text className="font-label text-label text-ink-muted">Total</Text>
           <NairaText amount={total} size="title" />
         </View>
-        <Button label={`Confirm sale — ${formatKobo(total)}`} icon="check-circle" disabled={!check.ok} onPress={confirm} />
+        <Button label={`Confirm sale — ${formatKobo(total)}`} icon="check-circle" disabled={!ready} onPress={confirm} />
       </View>
 
       {editing ? (
