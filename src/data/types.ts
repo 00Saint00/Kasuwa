@@ -3,11 +3,24 @@
  * so swapping sample data for the real database changes the store, not the screens.
  * All money is whole kobo.
  */
-import type { DifferenceReason, Kobo, MoneyInMethod, Payment, PriceChangeReason, SaleEditReason, VoidRequestReason } from '@/domain';
+import type {
+  DifferenceReason,
+  Kobo,
+  MoneyInMethod,
+  Payment,
+  PriceChangeReason,
+  SaleEditReason,
+  VoidRequestReason,
+} from "@/domain";
 
-export type StaffRole = 'owner' | 'manager' | 'salesperson';
+export type StaffRole = "owner" | "manager" | "salesperson";
 
-export type Person = { id: string; name: string; role: StaffRole; active: boolean };
+export type Person = {
+  id: string;
+  name: string;
+  role: StaffRole;
+  active: boolean;
+};
 
 export type Family = { id: string; name: string };
 
@@ -31,7 +44,14 @@ export type Item = {
   addedAt?: Date;
 };
 
-export type Batch = { id: string; itemId: string; pieces: number; totalCost: Kobo; at: Date; byId: string };
+export type Batch = {
+  id: string;
+  itemId: string;
+  pieces: number;
+  totalCost: Kobo;
+  at: Date;
+  byId: string;
+};
 
 /** Price history: every change to an item's selling price, and why (e.g. the buying price went up). */
 export type PriceChange = {
@@ -73,21 +93,44 @@ export type Sale = {
 };
 
 /** A customer who has bought on Pay later. Only kept so the shop knows who owes what. */
-export type Customer = { id: string; name: string; phone?: string; addedAt: Date; addedById: string };
+export type Customer = {
+  id: string;
+  name: string;
+  phone?: string;
+  addedAt: Date;
+  addedById: string;
+};
 
 /** Money a customer paid towards what they owe. Not a sale: money made and stock don't change. */
-export type DebtPayment = { id: string; customerId: string; amount: Kobo; method: MoneyInMethod; at: Date; byId: string };
+export type DebtPayment = {
+  id: string;
+  customerId: string;
+  amount: Kobo;
+  method: MoneyInMethod;
+  at: Date;
+  byId: string;
+};
 
 /** A finished stock check: what the records said, what was counted, and why any difference. */
 export type StockCheckRecord = {
   id: string;
   at: Date;
   byId: string;
-  rows: { itemId: string; recorded: number; counted: number; unitCost: Kobo; reason?: DifferenceReason }[];
+  rows: {
+    itemId: string;
+    recorded: number;
+    counted: number;
+    unitCost: Kobo;
+    reason?: DifferenceReason;
+  }[];
 };
 
 /** A stock check in progress. "Save and finish later" keeps it. */
-export type StockCheckDraft = { startedAt: Date; itemIds: string[]; counts: Record<string, number> };
+export type StockCheckDraft = {
+  startedAt: Date;
+  itemIds: string[];
+  counts: Record<string, number>;
+};
 
 export type SaleEditRecord = {
   at: Date;
@@ -97,17 +140,23 @@ export type SaleEditRecord = {
 };
 
 export const EXPENSE_CATEGORIES = [
-  { value: 'transport', label: 'Transport' },
-  { value: 'rent', label: 'Rent' },
-  { value: 'light-fuel', label: 'Light and fuel' },
-  { value: 'salary', label: 'Salary' },
-  { value: 'shop-supplies', label: 'Shop supplies' },
-  { value: 'other', label: 'Other' },
+  { value: "transport", label: "Transport" },
+  { value: "rent", label: "Rent" },
+  { value: "light-fuel", label: "Light and fuel" },
+  { value: "salary", label: "Salary" },
+  { value: "shop-supplies", label: "Shop supplies" },
+  { value: "other", label: "Other" },
 ] as const;
 
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]['value'];
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["value"];
 
-export type Expense = { id: string; amount: Kobo; category: ExpenseCategory; note?: string; at: Date };
+export type Expense = {
+  id: string;
+  amount: Kobo;
+  category: ExpenseCategory;
+  note?: string;
+  at: Date;
+};
 
 /**
  * What a salesperson sends at end of day: the cash they hand over and the transfers that reached the shop.
@@ -123,15 +172,22 @@ export type Handover = {
   at: Date;
   cash: Kobo;
   transfer: Kobo;
+  /** The first count, kept only when the salesperson counted again and sent a different amount. */
+  firstCount?: { cash: Kobo; transfer: Kobo };
   note?: string;
   /** The owner's answer. Accepted handovers feed the month; flagged ones stay open. */
-  decision: 'waiting' | 'accepted' | 'flagged';
+  decision: "waiting" | "accepted" | "flagged";
   ownerNote?: string;
 };
 
 export type Shop = { name: string; ownerName: string; area: string };
 
-export type CartLine = { itemId: string; qty: number; unitPrice: Kobo; priceChangeReason?: PriceChangeReason };
+export type CartLine = {
+  itemId: string;
+  qty: number;
+  unitPrice: Kobo;
+  priceChangeReason?: PriceChangeReason;
+};
 
 export type ShopData = {
   shop: Shop;

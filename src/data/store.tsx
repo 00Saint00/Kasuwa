@@ -2,7 +2,13 @@
  * The shop store. TODAY it holds sample data in memory (resets when the app reloads), so every screen
  * can be built and tried. LATER the same functions read and write the offline database and sync to Supabase.
  */
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 
 import {
   checkPayments,
@@ -20,41 +26,103 @@ import {
   type PriceChangeReason,
   type SaleEditReason,
   type VoidRequestReason,
-} from '@/domain';
+} from "@/domain";
 
-import { createSampleShop } from './sample';
-import type { CartLine, Customer, DebtPayment, Expense, ExpenseCategory, Handover, Item, Sale, SaleLineRecord, ShopData, StockCheckDraft } from './types';
+import { createSampleShop } from "./sample";
+import type {
+  CartLine,
+  Customer,
+  DebtPayment,
+  Expense,
+  ExpenseCategory,
+  Handover,
+  Item,
+  Sale,
+  SaleLineRecord,
+  ShopData,
+  StockCheckDraft,
+} from "./types";
 
 type ShopStore = {
   data: ShopData;
   cart: CartLine[];
   addToCart: (itemId: string) => void;
   setCartQty: (itemId: string, qty: number) => void;
-  setCartPrice: (itemId: string, unitPrice: Kobo, reason?: PriceChangeReason) => void;
+  setCartPrice: (
+    itemId: string,
+    unitPrice: Kobo,
+    reason?: PriceChangeReason,
+  ) => void;
   clearCart: () => void;
   /** Saves the cart as a sale: stock goes down straight away. Returns the new sale. */
-  recordSale: (staffId: string, payments: Payment[], customerId?: string) => Sale;
+  recordSale: (
+    staffId: string,
+    payments: Payment[],
+    customerId?: string,
+  ) => Sale;
   voidSale: (saleId: string, reason: string) => void;
   /** Fix a recorded sale. Stock moves by the difference; the old version is kept for the owner. */
-  editSale: (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason, customerId?: string) => void;
+  editSale: (
+    saleId: string,
+    lines: SaleLineRecord[],
+    payments: Payment[],
+    byId: string,
+    reason: SaleEditReason,
+    customerId?: string,
+  ) => void;
   /** A salesperson asks the owner to void a sale. Nothing changes until the owner voids it. */
-  requestVoid: (saleId: string, byId: string, reason: VoidRequestReason) => void;
+  requestVoid: (
+    saleId: string,
+    byId: string,
+    reason: VoidRequestReason,
+  ) => void;
   /** The owner says no to a void request: the sale stays as it is. */
   declineVoidRequest: (saleId: string) => void;
   /** End of day: covers today's sales not yet handed over. Those sales lock for the salesperson. */
-  sendHandover: (staffId: string, cash: Kobo, transfer: Kobo, note?: string) => Handover;
+  sendHandover: (
+    staffId: string,
+    cash: Kobo,
+    transfer: Kobo,
+    note?: string,
+    firstCount?: { cash: Kobo; transfer: Kobo },
+  ) => Handover;
   /** The owner accepts or flags a handover, with an optional note. */
-  decideHandover: (id: string, decision: 'accepted' | 'flagged', ownerNote?: string) => void;
+  decideHandover: (
+    id: string,
+    decision: "accepted" | "flagged",
+    ownerNote?: string,
+  ) => void;
   /**
    * Stock arrived: pieces go on the shelf, the buying price becomes the weighted average, and the money spent
    * is recorded. A new selling price (if any) goes into the price history with the reason.
    */
-  addStock: (input: { itemId: string; pieces: number; totalCost: Kobo; sellingPrice: Kobo; byId: string; why?: string }) => void;
-  addExpense: (input: { amount: Kobo; category: ExpenseCategory; note?: string; at: Date }) => Expense;
+  addStock: (input: {
+    itemId: string;
+    pieces: number;
+    totalCost: Kobo;
+    sellingPrice: Kobo;
+    byId: string;
+    why?: string;
+  }) => void;
+  addExpense: (input: {
+    amount: Kobo;
+    category: ExpenseCategory;
+    note?: string;
+    at: Date;
+  }) => Expense;
   /** A new Pay later customer. Returns the existing one if the same name is already there. */
-  addCustomer: (input: { name: string; phone?: string; byId: string }) => Customer;
+  addCustomer: (input: {
+    name: string;
+    phone?: string;
+    byId: string;
+  }) => Customer;
   /** Payment received from a customer who owes. It goes into today's end of day for whoever took it. */
-  receivePayment: (input: { customerId: string; amount: Kobo; method: MoneyInMethod; byId: string }) => DebtPayment;
+  receivePayment: (input: {
+    customerId: string;
+    amount: Kobo;
+    method: MoneyInMethod;
+    byId: string;
+  }) => DebtPayment;
   /** A new product with no stock yet. Prices and quantity come next, on Add stock. Returns the new item. */
   addProduct: (input: NewProduct) => Item;
   /** The stock check in progress, if any. */
@@ -64,45 +132,78 @@ type ShopStore = {
   /** Throws the count away without changing any stock. */
   cancelStockCheck: () => void;
   /** Save and finish: the records become what was counted, and every difference is kept with its reason. */
-  finishStockCheck: (byId: string, reasons: Record<string, DifferenceReason>) => void;
+  finishStockCheck: (
+    byId: string,
+    reasons: Record<string, DifferenceReason>,
+  ) => void;
 };
 
-type NewProduct = { familyId: string | null; newFamily?: string; name: string; packWord: PackWord; piecesPerPack: number; lowStockLevel: number };
+type NewProduct = {
+  familyId: string | null;
+  newFamily?: string;
+  name: string;
+  packWord: PackWord;
+  piecesPerPack: number;
+  lowStockLevel: number;
+};
 
 const StoreContext = createContext<ShopStore | null>(null);
 
 export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<ShopData>(() => createSampleShop(new Date()));
+  const [data, setData] = useState<ShopData>(() =>
+    createSampleShop(new Date()),
+  );
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [stockCheckDraft, setStockCheckDraft] = useState<StockCheckDraft | null>(null);
+  const [stockCheckDraft, setStockCheckDraft] =
+    useState<StockCheckDraft | null>(null);
 
   const addToCart = useCallback(
     (itemId: string) => {
       setCart((c) => {
         const existing = c.find((l) => l.itemId === itemId);
-        if (existing) return c.map((l) => (l.itemId === itemId ? { ...l, qty: l.qty + 1 } : l));
+        if (existing)
+          return c.map((l) =>
+            l.itemId === itemId ? { ...l, qty: l.qty + 1 } : l,
+          );
         const item = data.items.find((i) => i.id === itemId);
-        return item ? [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }] : c;
+        return item
+          ? [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }]
+          : c;
       });
     },
     [data.items],
   );
 
   const setCartQty = useCallback((itemId: string, qty: number) => {
-    setCart((c) => (qty <= 0 ? c.filter((l) => l.itemId !== itemId) : c.map((l) => (l.itemId === itemId ? { ...l, qty } : l))));
+    setCart((c) =>
+      qty <= 0
+        ? c.filter((l) => l.itemId !== itemId)
+        : c.map((l) => (l.itemId === itemId ? { ...l, qty } : l)),
+    );
   }, []);
 
-  const setCartPrice = useCallback((itemId: string, unitPrice: Kobo, reason?: PriceChangeReason) => {
-    setCart((c) => c.map((l) => (l.itemId === itemId ? { ...l, unitPrice, priceChangeReason: reason } : l)));
-  }, []);
+  const setCartPrice = useCallback(
+    (itemId: string, unitPrice: Kobo, reason?: PriceChangeReason) => {
+      setCart((c) =>
+        c.map((l) =>
+          l.itemId === itemId
+            ? { ...l, unitPrice, priceChangeReason: reason }
+            : l,
+        ),
+      );
+    },
+    [],
+  );
 
   const clearCart = useCallback(() => setCart([]), []);
 
   const recordSale = useCallback(
     (staffId: string, payments: Payment[], customerId?: string): Sale => {
       const total = saleTotal(cart);
-      if (!checkPayments(total, payments).ok) throw new Error('Payments must add up to the sale total');
-      if (needsCustomer(payments) && !customerId) throw new Error('A Pay later sale needs the customer');
+      if (!checkPayments(total, payments).ok)
+        throw new Error("Payments must add up to the sale total");
+      if (needsCustomer(payments) && !customerId)
+        throw new Error("A Pay later sale needs the customer");
 
       const sale: Sale = {
         id: `sale-${Date.now()}`,
@@ -117,7 +218,10 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
             listPrice: item.sellingPrice,
             unitPrice: l.unitPrice,
             unitCost: item.avgCost,
-            priceChangeReason: l.unitPrice !== item.sellingPrice ? l.priceChangeReason : undefined,
+            priceChangeReason:
+              l.unitPrice !== item.sellingPrice
+                ? l.priceChangeReason
+                : undefined,
           };
         }),
         payments,
@@ -130,7 +234,9 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         ...d,
         sales: [...d.sales, sale],
         items: d.items.map((i) => {
-          const sold = sale.lines.filter((l) => l.itemId === i.id).reduce((t, l) => t + l.qty, 0);
+          const sold = sale.lines
+            .filter((l) => l.itemId === i.id)
+            .reduce((t, l) => t + l.qty, 0);
           return sold ? { ...i, pieces: i.pieces - sold } : i;
         }),
       }));
@@ -146,10 +252,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       if (!sale || sale.voided) return d;
       return {
         ...d,
-        sales: d.sales.map((s) => (s.id === saleId ? { ...s, voided: true, voidReason: reason } : s)),
+        sales: d.sales.map((s) =>
+          s.id === saleId ? { ...s, voided: true, voidReason: reason } : s,
+        ),
         // Voiding puts the pieces back on the shelf.
         items: d.items.map((i) => {
-          const back = sale.lines.filter((l) => l.itemId === i.id).reduce((t, l) => t + l.qty, 0);
+          const back = sale.lines
+            .filter((l) => l.itemId === i.id)
+            .reduce((t, l) => t + l.qty, 0);
           return back ? { ...i, pieces: i.pieces + back } : i;
         }),
       };
@@ -157,7 +267,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const editSale = useCallback(
-    (saleId: string, lines: SaleLineRecord[], payments: Payment[], byId: string, reason: SaleEditReason, customerId?: string) => {
+    (
+      saleId: string,
+      lines: SaleLineRecord[],
+      payments: Payment[],
+      byId: string,
+      reason: SaleEditReason,
+      customerId?: string,
+    ) => {
       setData((d) => {
         const sale = d.sales.find((s) => s.id === saleId);
         if (!sale || sale.voided) return d;
@@ -165,7 +282,12 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         // The screen only offers Save when the fix passes; refuse anything else quietly.
         if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
         const back = stockBack(sale.lines, lines);
-        const edit = { at: new Date(), byId, reason, before: { lines: sale.lines, payments: sale.payments } };
+        const edit = {
+          at: new Date(),
+          byId,
+          reason,
+          before: { lines: sale.lines, payments: sale.payments },
+        };
         return {
           ...d,
           sales: d.sales.map((s) =>
@@ -180,29 +302,46 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
                 }
               : s,
           ),
-          items: d.items.map((i) => (back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i)),
+          items: d.items.map((i) =>
+            back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i,
+          ),
         };
       });
     },
     [],
   );
 
-  const requestVoid = useCallback((saleId: string, byId: string, reason: VoidRequestReason) => {
-    setData((d) => ({
-      ...d,
-      sales: d.sales.map((s) => (s.id === saleId && !s.voided ? { ...s, voidRequest: { at: new Date(), byId, reason } } : s)),
-    }));
-  }, []);
+  const requestVoid = useCallback(
+    (saleId: string, byId: string, reason: VoidRequestReason) => {
+      setData((d) => ({
+        ...d,
+        sales: d.sales.map((s) =>
+          s.id === saleId && !s.voided
+            ? { ...s, voidRequest: { at: new Date(), byId, reason } }
+            : s,
+        ),
+      }));
+    },
+    [],
+  );
 
   const declineVoidRequest = useCallback((saleId: string) => {
     setData((d) => ({
       ...d,
-      sales: d.sales.map((s) => (s.id === saleId ? { ...s, voidRequest: undefined } : s)),
+      sales: d.sales.map((s) =>
+        s.id === saleId ? { ...s, voidRequest: undefined } : s,
+      ),
     }));
   }, []);
 
   const sendHandover = useCallback(
-    (staffId: string, cash: Kobo, transfer: Kobo, note?: string): Handover => {
+    (
+      staffId: string,
+      cash: Kobo,
+      transfer: Kobo,
+      note?: string,
+      firstCount?: { cash: Kobo; transfer: Kobo },
+    ): Handover => {
       const at = new Date();
       const today = new Date(at.getFullYear(), at.getMonth(), at.getDate());
       const last = data.handovers
@@ -215,8 +354,13 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         at,
         cash,
         transfer,
+        firstCount:
+          firstCount &&
+          (firstCount.cash !== cash || firstCount.transfer !== transfer)
+            ? firstCount
+            : undefined,
         note: note?.trim() || undefined,
-        decision: 'waiting',
+        decision: "waiting",
       };
       setData((d) => ({ ...d, handovers: [...d.handovers, handover] }));
       return handover;
@@ -224,33 +368,58 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     [data.handovers],
   );
 
-  const decideHandover = useCallback((id: string, decision: 'accepted' | 'flagged', ownerNote?: string) => {
-    setData((d) => ({
-      ...d,
-      handovers: d.handovers.map((h) => (h.id === id ? { ...h, decision, ownerNote: ownerNote?.trim() || h.ownerNote } : h)),
-    }));
-  }, []);
+  const decideHandover = useCallback(
+    (id: string, decision: "accepted" | "flagged", ownerNote?: string) => {
+      setData((d) => ({
+        ...d,
+        handovers: d.handovers.map((h) =>
+          h.id === id
+            ? { ...h, decision, ownerNote: ownerNote?.trim() || h.ownerNote }
+            : h,
+        ),
+      }));
+    },
+    [],
+  );
 
   const addStock = useCallback(
-    (input: { itemId: string; pieces: number; totalCost: Kobo; sellingPrice: Kobo; byId: string; why?: string }) => {
+    (input: {
+      itemId: string;
+      pieces: number;
+      totalCost: Kobo;
+      sellingPrice: Kobo;
+      byId: string;
+      why?: string;
+    }) => {
       const at = new Date();
       setData((d) => {
         const item = d.items.find((i) => i.id === input.itemId);
         if (!item || input.pieces <= 0 || input.totalCost < 0) return d;
         // A new product's first price isn't a change, so it doesn't go into the price history.
-        const priceChanged = item.sellingPrice > 0 && input.sellingPrice !== item.sellingPrice;
+        const priceChanged =
+          item.sellingPrice > 0 && input.sellingPrice !== item.sellingPrice;
         return {
           ...d,
           batches: [
             ...d.batches,
-            { id: `batch-${item.id}-${at.getTime()}`, itemId: item.id, pieces: input.pieces, totalCost: input.totalCost, at, byId: input.byId },
+            {
+              id: `batch-${item.id}-${at.getTime()}`,
+              itemId: item.id,
+              pieces: input.pieces,
+              totalCost: input.totalCost,
+              at,
+              byId: input.byId,
+            },
           ],
           items: d.items.map((i) =>
             i.id === item.id
               ? {
                   ...i,
                   pieces: i.pieces + input.pieces,
-                  avgCost: weightedAverageCost(i, { pieces: input.pieces, totalCost: input.totalCost }),
+                  avgCost: weightedAverageCost(i, {
+                    pieces: input.pieces,
+                    totalCost: input.totalCost,
+                  }),
                   lastCost: Math.round(input.totalCost / input.pieces),
                   sellingPrice: input.sellingPrice,
                 }
@@ -259,7 +428,15 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
           priceChanges: priceChanged
             ? [
                 ...d.priceChanges,
-                { id: `price-${item.id}-${at.getTime()}`, itemId: item.id, at, byId: input.byId, from: item.sellingPrice, to: input.sellingPrice, why: input.why },
+                {
+                  id: `price-${item.id}-${at.getTime()}`,
+                  itemId: item.id,
+                  at,
+                  byId: input.byId,
+                  from: item.sellingPrice,
+                  to: input.sellingPrice,
+                  why: input.why,
+                },
               ]
             : d.priceChanges,
         };
@@ -268,39 +445,76 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const addExpense = useCallback((input: { amount: Kobo; category: ExpenseCategory; note?: string; at: Date }): Expense => {
-    const expense: Expense = { id: `exp-${Date.now()}`, amount: input.amount, category: input.category, note: input.note?.trim() || undefined, at: input.at };
-    setData((d) => ({ ...d, expenses: [...d.expenses, expense] }));
-    return expense;
-  }, []);
+  const addExpense = useCallback(
+    (input: {
+      amount: Kobo;
+      category: ExpenseCategory;
+      note?: string;
+      at: Date;
+    }): Expense => {
+      const expense: Expense = {
+        id: `exp-${Date.now()}`,
+        amount: input.amount,
+        category: input.category,
+        note: input.note?.trim() || undefined,
+        at: input.at,
+      };
+      setData((d) => ({ ...d, expenses: [...d.expenses, expense] }));
+      return expense;
+    },
+    [],
+  );
 
   const addCustomer = useCallback(
     (input: { name: string; phone?: string; byId: string }): Customer => {
-      const name = input.name.replace(/\s+/g, ' ').trim();
-      const existing = data.customers.find((c) => normaliseName(c.name) === normaliseName(name));
+      const name = input.name.replace(/\s+/g, " ").trim();
+      const existing = data.customers.find(
+        (c) => normaliseName(c.name) === normaliseName(name),
+      );
       if (existing) return existing;
-      const customer: Customer = { id: `cust-${Date.now()}`, name, phone: input.phone?.trim() || undefined, addedAt: new Date(), addedById: input.byId };
+      const customer: Customer = {
+        id: `cust-${Date.now()}`,
+        name,
+        phone: input.phone?.trim() || undefined,
+        addedAt: new Date(),
+        addedById: input.byId,
+      };
       setData((d) => ({ ...d, customers: [...d.customers, customer] }));
       return customer;
     },
     [data.customers],
   );
 
-  const receivePayment = useCallback((input: { customerId: string; amount: Kobo; method: MoneyInMethod; byId: string }): DebtPayment => {
-    const payment: DebtPayment = { id: `debt-${Date.now()}`, ...input, at: new Date() };
-    setData((d) => ({ ...d, debtPayments: [...d.debtPayments, payment] }));
-    return payment;
-  }, []);
+  const receivePayment = useCallback(
+    (input: {
+      customerId: string;
+      amount: Kobo;
+      method: MoneyInMethod;
+      byId: string;
+    }): DebtPayment => {
+      const payment: DebtPayment = {
+        id: `debt-${Date.now()}`,
+        ...input,
+        at: new Date(),
+      };
+      setData((d) => ({ ...d, debtPayments: [...d.debtPayments, payment] }));
+      return payment;
+    },
+    [],
+  );
 
   const addProduct = useCallback((input: NewProduct): Item => {
     const stamp = Date.now();
-    const newFamily = !input.familyId && input.newFamily?.trim() ? { id: `family-${stamp}`, name: input.newFamily.trim() } : null;
+    const newFamily =
+      !input.familyId && input.newFamily?.trim()
+        ? { id: `family-${stamp}`, name: input.newFamily.trim() }
+        : null;
     const item: Item = {
       id: `item-${stamp}`,
-      familyId: input.familyId ?? newFamily?.id ?? '',
-      name: input.name.replace(/\s+/g, ' ').trim(),
+      familyId: input.familyId ?? newFamily?.id ?? "",
+      name: input.name.replace(/\s+/g, " ").trim(),
       packWord: input.packWord,
-      piecesPerPack: input.packWord === 'piece' ? 1 : input.piecesPerPack,
+      piecesPerPack: input.packWord === "piece" ? 1 : input.piecesPerPack,
       pieces: 0,
       avgCost: 0,
       lastCost: 0,
@@ -308,7 +522,11 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       lowStockLevel: input.lowStockLevel,
       addedAt: new Date(),
     };
-    setData((d) => ({ ...d, families: newFamily ? [...d.families, newFamily] : d.families, items: [...d.items, item] }));
+    setData((d) => ({
+      ...d,
+      families: newFamily ? [...d.families, newFamily] : d.families,
+      items: [...d.items, item],
+    }));
     return item;
   }, []);
 
@@ -316,15 +534,18 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     setStockCheckDraft({ startedAt: new Date(), itemIds, counts: {} });
   }, []);
 
-  const setStockCount = useCallback((itemId: string, counted: number | null) => {
-    setStockCheckDraft((s) => {
-      if (!s) return s;
-      const counts = { ...s.counts };
-      if (counted === null) delete counts[itemId];
-      else counts[itemId] = counted;
-      return { ...s, counts };
-    });
-  }, []);
+  const setStockCount = useCallback(
+    (itemId: string, counted: number | null) => {
+      setStockCheckDraft((s) => {
+        if (!s) return s;
+        const counts = { ...s.counts };
+        if (counted === null) delete counts[itemId];
+        else counts[itemId] = counted;
+        return { ...s, counts };
+      });
+    },
+    [],
+  );
 
   const cancelStockCheck = useCallback(() => setStockCheckDraft(null), []);
 
@@ -333,7 +554,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       const draft = stockCheckDraft;
       if (!draft) return;
       const at = new Date();
-      const counted = (id: string) => draft.itemIds.includes(id) && draft.counts[id] !== undefined;
+      const counted = (id: string) =>
+        draft.itemIds.includes(id) && draft.counts[id] !== undefined;
       setData((d) => {
         const rows = d.items
           .filter((i) => counted(i.id))
@@ -346,9 +568,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
           }));
         return {
           ...d,
-          stockChecks: [...d.stockChecks, { id: `check-${at.getTime()}`, at, byId, rows }],
+          stockChecks: [
+            ...d.stockChecks,
+            { id: `check-${at.getTime()}`, at, byId, rows },
+          ],
           // The records become what was counted.
-          items: d.items.map((i) => (counted(i.id) ? { ...i, pieces: draft.counts[i.id] } : i)),
+          items: d.items.map((i) =>
+            counted(i.id) ? { ...i, pieces: draft.counts[i.id] } : i,
+          ),
         };
       });
       setStockCheckDraft(null);
@@ -409,12 +636,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return (
+    <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+  );
 }
 
 export function useShop(): ShopStore {
   const s = useContext(StoreContext);
-  if (!s) throw new Error('useShop must be used inside <ShopStoreProvider>');
+  if (!s) throw new Error("useShop must be used inside <ShopStoreProvider>");
   return s;
 }
 
