@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useEffect,
   useState,
 } from "react";
 
@@ -34,6 +35,9 @@ import {
   type VoidRequestReason,
 } from "@/domain";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { loadText, saveText } from "./persist";
 import { createSampleShop } from "./sample";
 import type {
   CartLine,
@@ -52,6 +56,9 @@ import type {
   StaffCountList,
   StockCheckDraft,
 } from "./types";
+
+/** Where the shop is kept on the phone. */
+const SAVE_KEY = "kasuwa.shop";
 
 /** Where a product goes when no family is chosen. */
 const OTHER_FAMILY_ID = "family-other";
@@ -224,6 +231,29 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   const [staffCountLists, setStaffCountLists] = useState<
     Record<string, StaffCountList>
   >({});
+
+  // Keep the shop on the phone: load it once on opening, then save shortly after every change.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(SAVE_KEY)
+      .then((text) => {
+        const saved = loadText(text, createSampleShop(new Date()));
+        if (saved) {
+          setData(saved.data);
+          setStockCheckDraft(saved.stockCheckDraft);
+          setStaffCountLists(saved.staffCountLists);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => {
+      AsyncStorage.setItem(SAVE_KEY, saveText({ data, stockCheckDraft, staffCountLists })).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
+  }, [loaded, data, stockCheckDraft, staffCountLists]);
 
   const addToCart = useCallback(
     (itemId: string) => {
@@ -985,6 +1015,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
+  // Show nothing until the saved shop is read, so the sample shop never flashes up first.
+  if (!loaded) return null;
   return (
     <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
   );
