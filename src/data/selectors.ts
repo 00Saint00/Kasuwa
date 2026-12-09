@@ -5,6 +5,11 @@
 import {
   checkHandover,
   checkMyDay,
+  isCountLocked,
+  reviewCounts,
+  soldAroundCount,
+  soldSince,
+  type CountReview,
   customerBalance,
   DAYS_BEFORE_RANKINGS,
   familyShares,
@@ -33,7 +38,7 @@ import {
 import { formatKobo } from '@/lib/naira';
 import { daysAgo, periodStart, startOfDay, type Period } from '@/lib/time';
 
-import type { Customer, DebtPayment, Handover, Item, Sale, ShopData } from './types';
+import type { CountRequest, Customer, DebtPayment, Handover, Item, Sale, ShopData, StaffCount } from './types';
 
 export const itemTitle = (data: ShopData, item: Item) => {
   const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
@@ -53,7 +58,10 @@ export const keptSales = (sales: readonly Sale[]) => sales.filter((s) => !s.void
 
 export type HomeFigures = {
   moneyMade: Kobo;
+  /** Money made − cost of items sold − shop expenses − stock missing (accepted from stock counts). */
   profit: Kobo;
+  /** Value at buying price of pieces found missing in stock counts the owner accepted. */
+  stockMissing: Kobo;
   shopExpenses: Kobo;
   moneySpent: Kobo;
   stockWorth: Kobo;
@@ -66,9 +74,11 @@ export function homeFigures(data: ShopData, period: Period, now: Date): HomeFigu
     salesBetween(data, from),
     data.expenses.filter((e) => e.at >= from),
   );
+  const missing = stockMissing(data, from);
   return {
     moneyMade: summary.moneyMade,
-    profit: summary.profit,
+    profit: summary.profit - missing,
+    stockMissing: missing,
     shopExpenses: summary.shopExpenses,
     moneySpent: moneySpent(data.batches.filter((b) => b.at >= from)),
     stockWorth: stockOnShelfWorth(data.items),
@@ -360,6 +370,94 @@ export function staffMonthSummary(data: ShopData, staffId: string, now: Date) {
   };
 }
 
+/* ---------- Stock counts ---------- */
+
+/**
+ * Value at the buying price of pieces found missing in counts the owner accepted (her own stock checks and
+ * staff counts). Ignored differences are left out. Extra pieces found don't add to profit.
+ */
+export function stockMissing(data: ShopData, from: Date, to?: Date): Kobo {
+  return sum(
+    data.stockChecks
+      .filter((c) => c.at >= from && (!to || c.at < to))
+      .flatMap((c) => c.rows)
+      .filter((r) => r.decision !== 'ignored' && r.counted < r.recorded)
+      .map((r) => (r.recorded - r.counted) * r.unitCost),
+  );
+}
+
+/** When each item was last counted by anyone (owner checks and staff counts). */
+export function lastCountedAt(data: ShopData): Map<string, Date> {
+  const last = new Map<string, Date>();
+  const see = (id: string, at: Date) => {
+    const was = last.get(id);
+    if (!was || at > was) last.set(id, at);
+  };
+  for (const c of data.stockChecks) for (const r of c.rows) see(r.itemId, c.at);
+  for (const c of data.staffCounts) see(c.itemId, c.at);
+  return last;
+}
+
+export type CountToReview = {
+  item: Item;
+  /** Latest waiting count from each person, oldest first. */
+  counts: StaffCount[];
+  review: CountReview;
+  /** Pieces sold after the earliest count: shows sales were allowed for. */
+  soldSinceFirst: number;
+  /** Pieces sold within a few minutes of any count: "check before you accept". */
+  soldAround: number;
+};
+
+/** Staff counts waiting for the owner, one entry per item. Problems first, then the ones that all agree. */
+export function countsToReview(data: ShopData): CountToReview[] {
+  const byItem = new Map<string, StaffCount[]>();
+  for (const c of data.staffCounts.filter((x) => x.status === 'waiting')) {
+    byItem.set(c.itemId, [...(byItem.get(c.itemId) ?? []), c]);
+  }
+  const order: Record<CountReview['kind'], number> = { disagree: 0, missing: 1, extra: 2, matches: 3 };
+  return [...byItem]
+    .map(([itemId, all]) => {
+      const item = findItem(data, itemId);
+      if (!item) return null;
+      // One count per person: their latest.
+      const latest = new Map<string, StaffCount>();
+      for (const c of all) if (!latest.get(c.byId) || c.at > latest.get(c.byId)!.at) latest.set(c.byId, c);
+      const counts = [...latest.values()].sort((a, b) => a.at.getTime() - b.at.getTime());
+      const sold = keptSales(data.sales).flatMap((s) =>
+        s.lines.filter((l) => l.itemId === itemId).map((l) => ({ at: s.at, qty: l.qty })),
+      );
+      return {
+        item,
+        counts,
+        review: reviewCounts(counts),
+        soldSinceFirst: soldSince(counts[0].at, sold),
+        soldAround: sum(counts.map((c) => soldAroundCount(c.at, sold))),
+      };
+    })
+    .filter((x): x is CountToReview => x !== null)
+    .sort((a, b) => order[a.review.kind] - order[b.review.kind]);
+}
+
+/** Count requests still open: not closed, made today, with at least one item nobody has counted since. */
+export function openCountRequests(data: ShopData, now: Date): CountRequest[] {
+  const today = startOfDay(now);
+  return data.countRequests.filter(
+    (r) =>
+      !r.closed &&
+      r.at >= today &&
+      r.itemIds.some((id) => !data.staffCounts.some((c) => c.itemId === id && c.at >= r.at)),
+  );
+}
+
+/** A salesperson's own counts today, with whether each can still be changed. Never shows the records. */
+export function myCountsToday(data: ShopData, personId: string, now: Date) {
+  const sent = data.handovers.filter((h) => h.staffId === personId).map((h) => h.at);
+  return data.staffCounts
+    .filter((c) => c.byId === personId && c.at >= startOfDay(now))
+    .map((c) => ({ count: c, locked: c.status !== 'waiting' || isCountLocked(c, sent, now) }));
+}
+
 /* ---------- Monthly summary (screen 28) ---------- */
 
 /**
@@ -377,11 +475,13 @@ export function monthlySummary(data: ShopData, monthStart: Date, now: Date, with
 
   const sales = salesBetween(data, monthStart, to);
   const summary = profitSummary(sales, data.expenses.filter((e) => inMonth(e.at)));
+  const missing = stockMissing(data, monthStart, to);
   const lines = keptSales(sales).flatMap((s) => s.lines);
 
   return {
     current,
-    profit: summary.profit,
+    profit: summary.profit - missing,
+    stockMissing: missing,
     moneyMade: summary.moneyMade,
     shopExpenses: summary.shopExpenses,
     salesCount: summary.salesCount,

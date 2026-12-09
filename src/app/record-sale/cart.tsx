@@ -81,7 +81,7 @@ export default function CartScreen() {
               {shelf.warn ? (
                 <StatusCard
                   tone="amber"
-                  title={`Only ${shelf.piecesLeft} left in stock`}
+                  title={role === 'owner' ? `Only ${shelf.piecesLeft} left in stock` : 'Running low'}
                   message="Check the shelf before you confirm."
                 />
               ) : null}

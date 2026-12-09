@@ -5,8 +5,8 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FamilyHeader, StockRow } from '@/components/shop/ItemRow';
-import { Button, ChipGroup, EmptyState, SearchField, StatTile } from '@/components/ui';
-import { allMoneySpent, itemTitle, levelOf, notSellingIds } from '@/data/selectors';
+import { Button, ChipGroup, EmptyState, SearchField, StatTile, StatusCard } from '@/components/ui';
+import { allMoneySpent, countsToReview, itemTitle, levelOf, notSellingIds } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { stockOnShelfWorth } from '@/domain';
 import { formatKobo } from '@/lib/naira';
@@ -21,7 +21,8 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]['value'];
 
 export default function StockScreen() {
-  const { data, stockCheckDraft, startStockCheck } = useShop();
+  const { data, stockCheckDraft } = useShop();
+  const toReview = countsToReview(data).length;
   const now = useNow();
   const lastCheck = data.stockChecks.filter((c) => c.rows.length > 1).at(-1);
   const params = useLocalSearchParams<{ filter?: Filter }>();
@@ -110,11 +111,19 @@ export default function StockScreen() {
           variant="secondary"
           icon="list"
           onPress={() => {
-            // Carry on with a count in progress; otherwise start a new one with every item.
-            if (!stockCheckDraft || stockCheckDraft.itemIds.length === 1) startStockCheck(data.items.map((i) => i.id));
-            router.push('/stock-check');
+            // Carry on with a count in progress; otherwise choose what to count.
+            if (stockCheckDraft && stockCheckDraft.itemIds.length > 1) router.push('/stock-check');
+            else router.push('/stock-check/choose');
           }}
         />
+        {toReview ? (
+          <StatusCard
+            tone="amber"
+            icon="clipboard"
+            title={`Staff counts to check: ${toReview} ${toReview === 1 ? 'item' : 'items'}`}
+            onPress={() => router.push('/stock-check/review')}
+          />
+        ) : null}
         {lastCheck ? (
           <Text className="text-center font-body text-small text-ink-muted">Last stock check: {formatDate(lastCheck.at)}</Text>
         ) : null}

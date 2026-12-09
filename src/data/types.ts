@@ -133,7 +133,37 @@ export type StockCheckRecord = {
     counted: number;
     unitCost: Kobo;
     reason?: DifferenceReason;
+    /** Who counted it, when it came from a staff count the owner accepted or ignored. */
+    countedById?: string;
+    /** Ignored: the records stayed as they were, but the difference is kept here. */
+    decision?: "accepted" | "ignored";
   }[];
+};
+
+/**
+ * One person's count of one item, waiting for the owner. Staff count blind. `recorded` is what the records
+ * said at the moment of counting, so sales in between never make a count look wrong.
+ */
+export type StaffCount = {
+  id: string;
+  itemId: string;
+  byId: string;
+  at: Date;
+  counted: number;
+  recorded: number;
+  /** Earlier numbers the same person typed that day, oldest first. The owner sees them. */
+  changes?: { at: Date; counted: number; recorded: number }[];
+  status: "waiting" | "accepted" | "ignored" | "recount";
+  decidedAt?: Date;
+};
+
+/** The owner asks staff to count some items. Shows on their Today screen until done or closed. */
+export type CountRequest = {
+  id: string;
+  at: Date;
+  byId: string;
+  itemIds: string[];
+  closed?: boolean;
 };
 
 /** A stock check in progress. "Save and finish later" keeps it. */
@@ -141,7 +171,12 @@ export type StockCheckDraft = {
   startedAt: Date;
   itemIds: string[];
   counts: Record<string, number>;
+  /** What the records said when each item was counted. Finishing moves stock by the difference. */
+  recorded: Record<string, number>;
 };
+
+/** The items a salesperson chose (or was asked) to count. Their counts are saved one by one as StaffCounts. */
+export type StaffCountList = { startedAt: Date; itemIds: string[]; requestId?: string };
 
 export type SaleEditRecord = {
   at: Date;
@@ -224,4 +259,6 @@ export type ShopData = {
   customers: Customer[];
   debtPayments: DebtPayment[];
   stockChecks: StockCheckRecord[];
+  staffCounts: StaffCount[];
+  countRequests: CountRequest[];
 };

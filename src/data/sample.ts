@@ -6,7 +6,7 @@
 import { naira, payAllWith, soldByMethod, type Payment } from '@/domain';
 import { daysAgo } from '@/lib/time';
 
-import type { Batch, Customer, DebtPayment, Expense, Family, Handover, Item, Person, Sale, ShopData } from './types';
+import type { Batch, Customer, DebtPayment, Expense, Family, Handover, Item, Person, Sale, ShopData, StaffCount } from './types';
 
 const DAYS_OF_HISTORY = 60;
 
@@ -249,6 +249,30 @@ export function createSampleShop(now: Date): ShopData {
     }
   }
 
+  // Staff counts from earlier today, waiting for Ngozi. Each keeps what the records said at that moment,
+  // so the pieces sold after it are added back here.
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 1);
+  const minsAgo = (m: number) => new Date(Math.max(now.getTime() - m * 60_000, dayStart.getTime()));
+  const recordsAt = (itemId: string, at: Date) =>
+    (items.find((i) => i.id === itemId)?.pieces ?? 0) +
+    sales
+      .filter((s) => !s.voided && s.at > at)
+      .flatMap((s) => s.lines)
+      .filter((l) => l.itemId === itemId)
+      .reduce((t, l) => t + l.qty, 0);
+  const staffCount = (id: string, itemId: string, byId: string, mins: number, difference: number): StaffCount => {
+    const at = minsAgo(mins);
+    const recorded = recordsAt(itemId, at);
+    return { id, itemId, byId, at, counted: Math.max(recorded + difference, 0), recorded, status: 'waiting' };
+  };
+  const staffCounts: StaffCount[] = [
+    staffCount('count-1', 'indomie-chicken', 'amaka', 240, -2),
+    staffCount('count-2', 'indomie-chicken', 'tunde', 90, -2),
+    staffCount('count-3', 'peak-sachet', 'amaka', 235, 0),
+    staffCount('count-4', 'peak-sachet', 'tunde', 85, -3),
+    staffCount('count-5', 'milo-400g', 'amaka', 230, 0),
+  ];
+
   return {
     shop: {
       name: 'Ngozi Stores',
@@ -270,5 +294,7 @@ export function createSampleShop(now: Date): ShopData {
     customers,
     debtPayments,
     stockChecks: [],
+    staffCounts,
+    countRequests: [],
   };
 }

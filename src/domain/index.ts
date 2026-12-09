@@ -16,3 +16,4 @@ export * from './names.ts';
 export * from './product.ts';
 export * from './sellers.ts';
 export * from './staff.ts';
+export * from './stockCount.ts';

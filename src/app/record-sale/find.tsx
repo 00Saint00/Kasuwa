@@ -8,12 +8,15 @@ import { FamilyHeader, ItemIcon } from '@/components/shop/ItemRow';
 import { Button, Chip, EmptyState, Icon, ScreenHeader, SearchField } from '@/components/ui';
 import { frequentItems, itemTitle, levelOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
+import { useSession } from '@/lib/session';
 import { saleTotal } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { colors } from '@/theme';
 
 export default function FindItemScreen() {
   const { data, cart, addToCart } = useShop();
+  // Staff see In stock / Running low / Out, not the exact number, so stock counts stay blind.
+  const owner = useSession().role === 'owner';
   const now = useNow();
   const [query, setQuery] = useState('');
 
@@ -77,7 +80,16 @@ export default function FindItemScreen() {
                         {i.name}
                       </Text>
                       <Text className={`font-body text-small ${out ? 'text-red-ink' : levelOf(i) === 'low' ? 'text-amber-ink' : 'text-ink-muted'}`}>
-                        {formatKobo(i.sellingPrice)} each · {out ? '0 left · Out of stock' : `${i.pieces} left${levelOf(i) === 'low' ? ' · Low' : ''}`}
+                        {formatKobo(i.sellingPrice)} each ·{' '}
+                        {out
+                          ? owner
+                            ? '0 left · Out of stock'
+                            : 'Out of stock'
+                          : owner
+                            ? `${i.pieces} left${levelOf(i) === 'low' ? ' · Low' : ''}`
+                            : levelOf(i) === 'low'
+                              ? 'Running low'
+                              : 'In stock'}
                         {qty ? ` · ${qty} in cart` : ''}
                       </Text>
                     </View>

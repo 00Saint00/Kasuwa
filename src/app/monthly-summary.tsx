@@ -71,7 +71,8 @@ export default function MonthlySummaryScreen() {
             <NairaText amount={Math.abs(m.profit)} size="display" tone="white" />
           </View>
           <Text className="font-body text-small text-white">
-            Money made − cost of items sold − shop expenses{m.current ? ' · so far this month' : ''}
+            Money made − cost of items sold − shop expenses{m.stockMissing ? ' − stock missing' : ''}
+            {m.current ? ' · so far this month' : ''}
           </Text>
         </View>
 
@@ -83,6 +84,13 @@ export default function MonthlySummaryScreen() {
           <StatTile size="sm" label="Money spent on stock" amount={m.moneySpent} className="flex-1" />
           <StatTile size="sm" label="Stock on shelf is worth" amount={m.stockWorth} hint="Today" className="flex-1" />
         </View>
+        {m.stockMissing ? (
+          <StatusCard
+            tone="red"
+            title={`Stock missing: ${formatKobo(m.stockMissing)}`}
+            message="At your buying price, from stock counts you accepted. It comes off your profit."
+          />
+        ) : null}
 
         <Card title="Top 3 items">
           {m.top.length === 0 ? (
@@ -219,6 +227,7 @@ function shareText(data: ShopData, monthName: string, m: MonthlySummary): string
     `${m.profit < 0 ? 'Loss' : 'Profit'}: ${formatKobo(Math.abs(m.profit))}`,
     `Money made: ${formatKobo(m.moneyMade)}`,
     `Shop expenses: ${formatKobo(m.shopExpenses)}`,
+    ...(m.stockMissing ? [`Stock missing: ${formatKobo(m.stockMissing)}`] : []),
     `Money spent on stock: ${formatKobo(m.moneySpent)}`,
     `Stock on shelf is worth: ${formatKobo(m.stockWorth)}`,
     ...(top.length ? ['', 'Top items:', ...top] : []),

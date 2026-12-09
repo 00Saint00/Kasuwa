@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DemoLink } from '@/components/navigation/PlaceholderScreen';
 import { Button, Card, MenuGroup, MenuRow, StatusCard } from '@/components/ui';
-import { whoOwes } from '@/data/selectors';
+import { countsToReview, whoOwes } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -25,7 +25,10 @@ export default function MoreScreen() {
   const expenses = data.expenses.filter((e) => e.at >= monthStart).reduce((t, e) => t + e.amount, 0);
   const owed = whoOwes(data).total;
   const lastCheck = data.stockChecks.at(-1);
-  const stockCheck = stockCheckDraft
+  const toReview = countsToReview(data).length;
+  const stockCheck = toReview
+    ? `${toReview} to check`
+    : stockCheckDraft
     ? `${Object.keys(stockCheckDraft.counts).length} of ${stockCheckDraft.itemIds.length} counted`
     : lastCheck
       ? `Last: ${relativeDay(lastCheck.at, now)}`
@@ -64,7 +67,7 @@ export default function MoreScreen() {
         <MenuGroup>
           <MenuRow first icon="receipt" label="Shop expenses" value={formatKobo(expenses)} onPress={() => router.push('/expenses')} />
           <MenuRow icon="staff" label="Who owes you" value={owed ? formatKobo(owed) : 'Nobody'} onPress={() => router.push('/customers')} />
-          <MenuRow icon="clipboard" label="Stock check" value={stockCheck} onPress={() => router.push('/stock-check')} />
+          <MenuRow icon="clipboard" label="Stock check" value={stockCheck} onPress={() => router.push(toReview ? '/stock-check/review' : stockCheckDraft ? '/stock-check' : '/stock-check/choose')} />
           <MenuRow icon="chart" label="Monthly summary" value={SHORT_MONTHS[now.getMonth()]} onPress={() => router.push('/monthly-summary')} />
         </MenuGroup>
 

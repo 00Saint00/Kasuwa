@@ -14,7 +14,9 @@ import {
   checkPayments,
   checkSaleEdit,
   checkStaff,
+  isCountLocked,
   normalisePhone,
+  piecesAfterAccepting,
   needsCustomer,
   normaliseName,
   type DifferenceReason,
@@ -44,6 +46,8 @@ import type {
   Shop,
   SaleLineRecord,
   ShopData,
+  StaffCount,
+  StaffCountList,
   StockCheckDraft,
 } from "./types";
 
@@ -145,6 +149,32 @@ type ShopStore = {
   /** Deactivate: they can't get in any more, but their sales and handovers stay in the records. */
   setStaffActive: (id: string, active: boolean) => void;
   updateShop: (settings: ShopSettings) => void;
+  /** What each salesperson is counting right now (their chosen or requested list). */
+  staffCountLists: Record<string, StaffCountList>;
+  startStaffCount: (personId: string, itemIds: string[], requestId?: string) => void;
+  /** Leaves the list. Counts already saved stay with the owner. */
+  endStaffCount: (personId: string) => void;
+  /**
+   * A salesperson saves (or changes) their count of one item. Saved straight away for the owner; stock does
+   * not change. Returns false if their count of it is locked (end of day sent, or a new day).
+   */
+  saveStaffCount: (personId: string, itemId: string, counted: number) => boolean;
+  /** The owner asks staff to count these items. */
+  requestCount: (itemIds: string[], byId: string) => void;
+  closeCountRequest: (id: string) => void;
+  /**
+   * The owner decides what to do with the counts of one item.
+   * accept: stock moves by the chosen count's difference. ignore: records stay, the difference is kept.
+   * recount: these counts are set aside and staff are asked to count it again.
+   */
+  decideCounts: (input: {
+    itemId: string;
+    decision: "accept" | "ignore" | "recount";
+    /** Which count to use when accepting. */
+    countId?: string;
+    reason?: DifferenceReason;
+    byId: string;
+  }) => void;
 };
 
 export type StaffDraft = {
@@ -186,6 +216,9 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [stockCheckDraft, setStockCheckDraft] =
     useState<StockCheckDraft | null>(null);
+  const [staffCountLists, setStaffCountLists] = useState<
+    Record<string, StaffCountList>
+  >({});
 
   const addToCart = useCallback(
     (itemId: string) => {
@@ -561,20 +594,33 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startStockCheck = useCallback((itemIds: string[]) => {
-    setStockCheckDraft({ startedAt: new Date(), itemIds, counts: {} });
+    setStockCheckDraft({
+      startedAt: new Date(),
+      itemIds,
+      counts: {},
+      recorded: {},
+    });
   }, []);
 
   const setStockCount = useCallback(
     (itemId: string, counted: number | null) => {
+      // Keep what the records say right now, so sales after this moment don't make the count look wrong.
+      const recordedNow = data.items.find((i) => i.id === itemId)?.pieces ?? 0;
       setStockCheckDraft((s) => {
         if (!s) return s;
         const counts = { ...s.counts };
-        if (counted === null) delete counts[itemId];
-        else counts[itemId] = counted;
-        return { ...s, counts };
+        const recorded = { ...s.recorded };
+        if (counted === null) {
+          delete counts[itemId];
+          delete recorded[itemId];
+        } else {
+          counts[itemId] = counted;
+          recorded[itemId] = recordedNow;
+        }
+        return { ...s, counts, recorded };
       });
     },
-    [],
+    [data.items],
   );
 
   const cancelStockCheck = useCallback(() => setStockCheckDraft(null), []);
@@ -587,14 +633,17 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       const counted = (id: string) =>
         draft.itemIds.includes(id) && draft.counts[id] !== undefined;
       setData((d) => {
+        const recordedThen = (i: Item) => draft.recorded[i.id] ?? i.pieces;
         const rows = d.items
           .filter((i) => counted(i.id))
           .map((i) => ({
             itemId: i.id,
-            recorded: i.pieces,
+            recorded: recordedThen(i),
             counted: draft.counts[i.id],
             unitCost: i.avgCost,
-            reason: draft.counts[i.id] !== i.pieces ? reasons[i.id] : undefined,
+            reason:
+              draft.counts[i.id] !== recordedThen(i) ? reasons[i.id] : undefined,
+            decision: "accepted" as const,
           }));
         return {
           ...d,
@@ -602,9 +651,17 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
             ...d.stockChecks,
             { id: `check-${at.getTime()}`, at, byId, rows },
           ],
-          // The records become what was counted.
+          // Stock moves by the difference found, so sales made since the count stay counted.
           items: d.items.map((i) =>
-            counted(i.id) ? { ...i, pieces: draft.counts[i.id] } : i,
+            counted(i.id)
+              ? {
+                  ...i,
+                  pieces: piecesAfterAccepting(i.pieces, {
+                    counted: draft.counts[i.id],
+                    recorded: recordedThen(i),
+                  }),
+                }
+              : i,
           ),
         };
       });
@@ -669,6 +726,182 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const startStaffCount = useCallback(
+    (personId: string, itemIds: string[], requestId?: string) => {
+      setStaffCountLists((l) => ({
+        ...l,
+        [personId]: { startedAt: new Date(), itemIds, requestId },
+      }));
+    },
+    [],
+  );
+
+  const endStaffCount = useCallback((personId: string) => {
+    setStaffCountLists((l) => {
+      const next = { ...l };
+      delete next[personId];
+      return next;
+    });
+  }, []);
+
+  const saveStaffCount = useCallback(
+    (personId: string, itemId: string, counted: number): boolean => {
+      const now = new Date();
+      const item = data.items.find((i) => i.id === itemId);
+      if (!item || counted < 0 || !Number.isInteger(counted)) return false;
+      const sent = data.handovers
+        .filter((h) => h.staffId === personId)
+        .map((h) => h.at);
+      // Their own count of this item today that the owner hasn't decided on yet.
+      const mine = data.staffCounts
+        .filter(
+          (c) =>
+            c.byId === personId &&
+            c.itemId === itemId &&
+            c.status === "waiting" &&
+            !isCountLocked(c, sent, now),
+        )
+        .at(-1);
+      setData((d) => {
+        if (mine) {
+          return {
+            ...d,
+            staffCounts: d.staffCounts.map((c) =>
+              c.id === mine.id
+                ? {
+                    ...c,
+                    changes: [
+                      ...(c.changes ?? []),
+                      { at: c.at, counted: c.counted, recorded: c.recorded },
+                    ],
+                    at: now,
+                    counted,
+                    recorded: item.pieces,
+                  }
+                : c,
+            ),
+          };
+        }
+        const count: StaffCount = {
+          id: `count-${personId}-${itemId}-${now.getTime()}`,
+          itemId,
+          byId: personId,
+          at: now,
+          counted,
+          recorded: item.pieces,
+          status: "waiting",
+        };
+        return { ...d, staffCounts: [...d.staffCounts, count] };
+      });
+      return true;
+    },
+    [data.items, data.handovers, data.staffCounts],
+  );
+
+  const requestCount = useCallback((itemIds: string[], byId: string) => {
+    const at = new Date();
+    setData((d) => ({
+      ...d,
+      countRequests: [
+        ...d.countRequests,
+        { id: `request-${at.getTime()}`, at, byId, itemIds },
+      ],
+    }));
+  }, []);
+
+  const closeCountRequest = useCallback((id: string) => {
+    setData((d) => ({
+      ...d,
+      countRequests: d.countRequests.map((r) =>
+        r.id === id ? { ...r, closed: true } : r,
+      ),
+    }));
+  }, []);
+
+  const decideCounts = useCallback(
+    (input: {
+      itemId: string;
+      decision: "accept" | "ignore" | "recount";
+      countId?: string;
+      reason?: DifferenceReason;
+      byId: string;
+    }) => {
+      const at = new Date();
+      setData((d) => {
+        const item = d.items.find((i) => i.id === input.itemId);
+        const waiting = d.staffCounts.filter(
+          (c) => c.itemId === input.itemId && c.status === "waiting",
+        );
+        if (!item || waiting.length === 0) return d;
+        const chosen =
+          waiting.find((c) => c.id === input.countId) ?? waiting.at(-1)!;
+        const status: StaffCount["status"] =
+          input.decision === "accept"
+            ? "accepted"
+            : input.decision === "ignore"
+              ? "ignored"
+              : "recount";
+        const staffCounts = d.staffCounts.map((c) =>
+          c.itemId === input.itemId && c.status === "waiting"
+            ? { ...c, status, decidedAt: at }
+            : c,
+        );
+
+        if (input.decision === "recount") {
+          return {
+            ...d,
+            staffCounts,
+            countRequests: [
+              ...d.countRequests,
+              {
+                id: `request-${at.getTime()}`,
+                at,
+                byId: input.byId,
+                itemIds: [input.itemId],
+              },
+            ],
+          };
+        }
+
+        const differs = chosen.counted !== chosen.recorded;
+        return {
+          ...d,
+          staffCounts,
+          // The history keeps every decision, ignored ones too.
+          stockChecks: [
+            ...d.stockChecks,
+            {
+              id: `check-${input.itemId}-${at.getTime()}`,
+              at,
+              byId: input.byId,
+              rows: [
+                {
+                  itemId: input.itemId,
+                  recorded: chosen.recorded,
+                  counted: chosen.counted,
+                  unitCost: item.avgCost,
+                  reason: differs ? input.reason : undefined,
+                  countedById: chosen.byId,
+                  decision:
+                    input.decision === "accept" ? "accepted" : "ignored",
+                },
+              ],
+            },
+          ],
+          items:
+            input.decision === "accept" && differs
+              ? d.items.map((i) =>
+                  i.id === input.itemId
+                    ? { ...i, pieces: piecesAfterAccepting(i.pieces, chosen) }
+                    : i,
+                )
+              : d.items,
+        };
+      });
+    },
+    [],
+  );
+
   const value = useMemo<ShopStore>(
     () => ({
       data,
@@ -697,6 +930,13 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       saveStaff,
       setStaffActive,
       updateShop,
+      staffCountLists,
+      startStaffCount,
+      endStaffCount,
+      saveStaffCount,
+      requestCount,
+      closeCountRequest,
+      decideCounts,
     }),
     [
       data,
@@ -725,6 +965,13 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       saveStaff,
       setStaffActive,
       updateShop,
+      staffCountLists,
+      startStaffCount,
+      endStaffCount,
+      saveStaffCount,
+      requestCount,
+      closeCountRequest,
+      decideCounts,
     ],
   );
 

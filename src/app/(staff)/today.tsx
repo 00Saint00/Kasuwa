@@ -5,8 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DemoLink } from '@/components/navigation/PlaceholderScreen';
 import { SaleRow } from '@/components/shop/SaleRow';
-import { Button, Card, EmptyState, NairaText } from '@/components/ui';
-import { keptSales, salesBetween, saleTotalOf } from '@/data/selectors';
+import { Button, Card, EmptyState, NairaText, StatusCard } from '@/components/ui';
+import { keptSales, myCountsToday, openCountRequests, salesBetween, saleTotalOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { sum } from '@/domain';
 import { useSession } from '@/lib/session';
@@ -15,7 +15,7 @@ import { startOfDay } from '@/lib/time';
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function TodayScreen() {
-  const { data } = useShop();
+  const { data, staffCountLists, startStaffCount } = useShop();
   const { personId, personName, setRole } = useSession();
   const now = useNow();
 
@@ -25,6 +25,19 @@ export default function TodayScreen() {
   const mine = keptSales(today);
   const total = sum(mine.map(saleTotalOf));
   const pieces = sum(mine.flatMap((s) => s.lines.map((l) => l.qty)));
+
+  // Stock count: a list in progress, or the owner asking for one. Never any figures from the records.
+  const owner = data.shop.ownerName.split(' ')[0];
+  const countList = staffCountLists[personId];
+  const myCounts = myCountsToday(data, personId, now).map((m) => m.count);
+  // Everything the owner has asked for today that I haven't counted since she asked.
+  const requests = openCountRequests(data, now);
+  const request = requests.at(-1);
+  const requestLeft = [
+    ...new Set(
+      requests.flatMap((r) => r.itemIds.filter((id) => !myCounts.some((c) => c.itemId === id && c.at >= r.at))),
+    ),
+  ];
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
@@ -70,8 +83,32 @@ export default function TodayScreen() {
           )}
         </View>
 
+        {countList ? (
+          <StatusCard
+            tone="amber"
+            icon="clipboard"
+            title={`Stock count: ${countList.itemIds.filter((id) => myCounts.some((c) => c.itemId === id && c.at >= countList.startedAt)).length} of ${countList.itemIds.length} counted`}
+            message="Tap to carry on counting."
+            onPress={() => router.push('/stock-check/staff')}
+          />
+        ) : request && requestLeft.length ? (
+          <StatusCard
+            tone="amber"
+            icon="clipboard"
+            title={`${owner} asked for a stock count: ${requestLeft.length} ${requestLeft.length === 1 ? 'item' : 'items'}`}
+            message="Tap to start counting."
+            onPress={() => {
+              startStaffCount(personId, requestLeft, request.id);
+              router.push('/stock-check/staff');
+            }}
+          />
+        ) : null}
+
         <Button label="Customer paying for Pay later" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
         <Button label="End of day" variant="secondary" icon="end-of-day" onPress={() => router.navigate('/end-of-day')} />
+        {!countList ? (
+          <Button label="Count stock" variant="link" icon="clipboard" onPress={() => router.push('/stock-check/choose')} />
+        ) : null}
 
         <Card title="Try the app shell">
           <Button label="Switch to owner view" variant="secondary" icon="home" onPress={() => setRole('owner')} />

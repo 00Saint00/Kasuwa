@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, ConfirmDialog, Icon, QuantityStepper, ScreenHeader, StatusCard } from '@/components/ui';
+import { Button, Card, ConfirmDialog, Icon, QuantityStepper, ScreenHeader, SearchField, StatusCard } from '@/components/ui';
 import { itemTitle } from '@/data/selectors';
 import { useShop } from '@/data/store';
 import type { Item } from '@/data/types';
@@ -37,11 +37,12 @@ function DifferenceTag({ difference }: { difference: number }) {
 }
 
 export default function StockCheckScreen() {
-  const { data, stockCheckDraft: draft, startStockCheck, setStockCount, cancelStockCheck } = useShop();
+  const { data, stockCheckDraft: draft, setStockCount, cancelStockCheck } = useShop();
   const { role } = useSession();
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [value, setValue] = useState<number | null>(null);
   const [throwing, setThrowing] = useState(false);
+  const [query, setQuery] = useState('');
 
   if (role !== 'owner') {
     return (
@@ -64,7 +65,7 @@ export default function StockCheckScreen() {
               happened.
             </Text>
           </Card>
-          <Button label={`Count all ${data.items.length} items`} icon="list" onPress={() => startStockCheck(data.items.map((i) => i.id))} />
+          <Button label="Choose what to count" icon="list" onPress={() => router.replace('/stock-check/choose')} />
         </View>
       </SafeAreaView>
     );
@@ -74,7 +75,8 @@ export default function StockCheckScreen() {
   const items = data.families
     .flatMap((f) => data.items.filter((i) => i.familyId === f.id))
     .filter((i) => draft.itemIds.includes(i.id));
-  const rows = items.map((i) => ({ itemId: i.id, recorded: i.pieces, counted: draft.counts[i.id] ?? null, unitCost: i.avgCost }));
+  const recordedThen = (i: Item) => draft.recorded[i.id] ?? i.pieces;
+  const rows = items.map((i) => ({ itemId: i.id, recorded: recordedThen(i), counted: draft.counts[i.id] ?? null, unitCost: i.avgCost }));
   const summary = summariseStockCheck(rows);
   const allCounted = summary.counted === summary.total;
 
@@ -130,6 +132,30 @@ export default function StockCheckScreen() {
           </Card>
         ) : null}
 
+        {!single ? (
+          <SearchField value={query} onChangeText={setQuery} placeholder="Jump to an item" label="Jump to an item in this count" />
+        ) : null}
+        {query.trim() ? (
+          <Card>
+            {items
+              .filter((i) => itemTitle(data, i).toLowerCase().includes(query.trim().toLowerCase()))
+              .map((i) => (
+                <Pressable
+                  key={i.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    choose(i.id);
+                    setQuery('');
+                  }}
+                  className="min-h-tap flex-row items-center gap-2 rounded-sm active:bg-paper-sunk">
+                  <Icon name={draft.counts[i.id] !== undefined ? 'check' : 'minus'} size={18} color={colors.ink.muted} />
+                  <Text className="flex-1 font-body-semibold text-body text-ink">{itemTitle(data, i)}</Text>
+                  <Text className="font-body text-small text-ink-muted">{draft.counts[i.id] !== undefined ? 'Counted' : 'Not counted'}</Text>
+                </Pressable>
+              ))}
+          </Card>
+        ) : null}
+
         {current ? (
           <View className="gap-3 rounded-card border-2 border-green bg-paper-card p-card">
             <Text className="font-label text-caption uppercase tracking-wider text-green-ink">Counting now</Text>
@@ -163,19 +189,19 @@ export default function StockCheckScreen() {
         {counted.length && !single ? (
           <Card title="Already counted" aside="Tap to count again">
             {counted.map((i) => {
-              const r = checkRow({ itemId: i.id, recorded: i.pieces, counted: draft.counts[i.id], unitCost: i.avgCost });
+              const r = checkRow({ itemId: i.id, recorded: recordedThen(i), counted: draft.counts[i.id], unitCost: i.avgCost });
               const ok = r.kind === 'matches';
               return (
                 <Pressable
                   key={i.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`${itemTitle(data, i)}: ${draft.counts[i.id]} counted of ${i.pieces} in the records. Count again`}
+                  accessibilityLabel={`${itemTitle(data, i)}: ${draft.counts[i.id]} counted of ${recordedThen(i)} in the records. Count again`}
                   onPress={() => choose(i.id)}
                   className="min-h-tap flex-row items-center gap-2 rounded-sm active:bg-paper-sunk">
                   <Icon name={ok ? 'check' : 'minus'} size={18} color={ok ? colors.green.ink : r.kind === 'missing' ? colors.red.DEFAULT : colors.amber.ink} />
                   <Text className="flex-1 font-body-semibold text-body text-ink">{itemTitle(data, i)}</Text>
                   <Text className={`font-body-semibold text-small ${ok ? 'text-ink-muted' : r.kind === 'missing' ? 'text-red' : 'text-amber-ink'}`}>
-                    {draft.counts[i.id]} of {i.pieces}
+                    {draft.counts[i.id]} of {recordedThen(i)}
                   </Text>
                 </Pressable>
               );

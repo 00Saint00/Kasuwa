@@ -33,7 +33,7 @@ export default function StockCheckFinishScreen() {
   const rows = draft.itemIds
     .map((id) => findItem(data, id))
     .filter((i) => i !== undefined)
-    .map((i) => ({ itemId: i.id, recorded: i.pieces, counted: draft.counts[i.id] ?? null, unitCost: i.avgCost, reason: reasons[i.id] ?? null }));
+    .map((i) => ({ itemId: i.id, recorded: draft.recorded[i.id] ?? i.pieces, counted: draft.counts[i.id] ?? null, unitCost: i.avgCost, reason: reasons[i.id] ?? null }));
   const summary = summariseStockCheck(rows);
   const diffs = summary.rows.filter((r) => r.kind === 'missing' || r.kind === 'extra');
   const matched = summary.rows.filter((r) => r.kind === 'matches').length;

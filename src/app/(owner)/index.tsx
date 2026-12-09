@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, topSellers, voidRequests, whoOwes } from '@/data/selectors';
+import { countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, topSellers, voidRequests, whoOwes } from '@/data/selectors';
 import { payLaterAmount, sum } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -29,6 +29,8 @@ export default function HomeScreen() {
   const handovers = staffMode ? handoversToCheck(data).map((h) => handoverSummary(data, h)) : [];
   const owes = useMemo(() => whoOwes(data), [data]);
   const laterToday = payLaterToday(data, now);
+  const toReview = useMemo(() => countsToReview(data), [data]);
+  const reviewProblems = toReview.filter((x) => x.review.kind !== 'matches').length;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
@@ -56,13 +58,22 @@ export default function HomeScreen() {
         <View className="gap-3">
           <View className="flex-row gap-3">
             <StatTile label="Money made" amount={figures.moneyMade} highlight hint={`${figures.salesCount} sales ${PERIOD_WORDS[period]}`} />
-            <StatTile label="Profit" amount={figures.profit} hint="After buying price and expenses" />
+            <StatTile
+              label="Profit"
+              amount={figures.profit}
+              hint={figures.stockMissing ? 'After buying price, expenses and stock missing' : 'After buying price and expenses'}
+            />
           </View>
           <View className="flex-row gap-3">
             <StatTile size="sm" label="Shop expenses" amount={figures.shopExpenses} onPress={() => router.push('/expenses')} />
             <StatTile size="sm" label="Money spent on stock" amount={figures.moneySpent} />
           </View>
-          <StatTile size="sm" label="Stock on shelf is worth" amount={figures.stockWorth} hint="If you sell it all at your prices" />
+          <View className="flex-row gap-3">
+            <StatTile size="sm" label="Stock on shelf is worth" amount={figures.stockWorth} hint="If you sell it all at your prices" />
+            {figures.stockMissing ? (
+              <StatTile size="sm" label="Stock missing" amount={figures.stockMissing} hint="From stock counts you accepted" />
+            ) : null}
+          </View>
         </View>
 
         <View className="gap-2">
@@ -76,6 +87,15 @@ export default function HomeScreen() {
               onPress={() => router.push({ pathname: '/sale/[id]', params: { id: s.id } })}
             />
           ))}
+          {toReview.length ? (
+            <StatusCard
+              tone={reviewProblems ? 'amber' : 'green'}
+              icon="clipboard"
+              title={`Stock counts to check: ${toReview.length} ${toReview.length === 1 ? 'item' : 'items'}`}
+              message={reviewProblems ? `${reviewProblems} ${reviewProblems === 1 ? "doesn't" : "don't"} match. Your stock changes only when you accept.` : 'All match your records. Tap to accept.'}
+              onPress={() => router.push('/stock-check/review')}
+            />
+          ) : null}
           {low.length ? (
             <StatusCard
               tone="amber"
