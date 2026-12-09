@@ -37,6 +37,14 @@ const MAP = {
   'minus-circle': ['feather', 'minus-circle'],
   info: ['feather', 'info'],
   edit: ['feather', 'edit-2'],
+  settings: ['feather', 'settings'],
+  chart: ['feather', 'bar-chart-2'],
+  clipboard: ['feather', 'clipboard'],
+  'user-plus': ['feather', 'user-plus'],
+  'user-x': ['feather', 'user-x'],
+  share: ['feather', 'share-2'],
+  phone: ['feather', 'phone'],
+  repeat: ['feather', 'repeat'],
 } as const;
 
 export type IconName = keyof typeof MAP;

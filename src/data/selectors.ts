@@ -122,9 +122,9 @@ export function bestAndSlow(data: ShopData, period: Period, sort: SellerSort, no
 
 export type TopSeller = { item: Item; qty: number; value: Kobo };
 
-export function topSellers(data: ShopData, from: Date, limit = 3): TopSeller[] {
+export function topSellers(data: ShopData, from: Date, limit = 3, to?: Date): TopSeller[] {
   const totals = new Map<string, { qty: number; value: Kobo }>();
-  for (const s of keptSales(salesBetween(data, from))) {
+  for (const s of keptSales(salesBetween(data, from, to))) {
     for (const l of s.lines) {
       const t = totals.get(l.itemId) ?? { qty: 0, value: 0 };
       totals.set(l.itemId, { qty: t.qty + l.qty, value: t.value + l.qty * l.unitPrice });
@@ -345,7 +345,10 @@ export function staffMonthDays(data: ShopData, staffId: string, now: Date): Staf
 export function staffMonthSummary(data: ShopData, staffId: string, now: Date) {
   const days = staffMonthDays(data, staffId, now);
   const checked = days.filter((d) => d.status !== 'not-sent');
-  const monthSales = keptSales(data.sales.filter((s) => s.staffId === staffId && s.at >= periodStart('month', now)));
+  const end = new Date(startOfDay(now).getTime() + 24 * 3600_000);
+  const monthSales = keptSales(
+    data.sales.filter((s) => s.staffId === staffId && s.at >= periodStart('month', now) && s.at < end),
+  );
   const lines = monthSales.flatMap((s) => s.lines);
   return {
     days,
@@ -356,6 +359,48 @@ export function staffMonthSummary(data: ShopData, staffId: string, now: Date) {
     edited: monthSales.filter(wasEdited).length,
   };
 }
+
+/* ---------- Monthly summary (screen 28) ---------- */
+
+/**
+ * One month for the owner: profit, money made, shop expenses, money spent on stock, top and slow items,
+ * each salesperson's handovers, discounts and the prices the owner changed.
+ * `monthStart` is the 1st of the month; figures stop at `now` when it is the current month.
+ */
+export function monthlySummary(data: ShopData, monthStart: Date, now: Date, withStaff: boolean) {
+  const nextMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+  const current = now < nextMonth;
+  const to = current ? undefined : nextMonth;
+  /** The last moment the month covers, for the staff figures. */
+  const last = current ? now : new Date(nextMonth.getTime() - 1);
+  const inMonth = (d: Date) => d >= monthStart && d < nextMonth;
+
+  const sales = salesBetween(data, monthStart, to);
+  const summary = profitSummary(sales, data.expenses.filter((e) => inMonth(e.at)));
+  const lines = keptSales(sales).flatMap((s) => s.lines);
+
+  return {
+    current,
+    profit: summary.profit,
+    moneyMade: summary.moneyMade,
+    shopExpenses: summary.shopExpenses,
+    salesCount: summary.salesCount,
+    moneySpent: moneySpent(data.batches.filter((b) => inMonth(b.at))),
+    /** Always today's figure: what is on the shelf now. */
+    stockWorth: stockOnShelfWorth(data.items),
+    top: topSellers(data, monthStart, 3, to),
+    slow: notSelling(data.items, lastSoldAt(data), now).slice(0, 3),
+    staff: withStaff
+      ? data.people
+          .filter((p) => p.role !== 'owner' && p.active)
+          .map((p) => ({ person: p, month: staffMonthSummary(data, p.id, last) }))
+      : [],
+    discounts: sum(lines.filter((l) => l.unitPrice < l.listPrice).map((l) => (l.listPrice - l.unitPrice) * l.qty)),
+    priceChanges: data.priceChanges.filter((c) => inMonth(c.at)).sort((a, b) => b.at.getTime() - a.at.getTime()),
+  };
+}
+
+export type MonthlySummary = ReturnType<typeof monthlySummary>;
 
 /** "₦4,500 missing" / "Money matched" / "No sales" for one handover check. */
 export function handoverLine(check: Pick<HandoverCheck, 'status' | 'moneyMissing' | 'over'>) {

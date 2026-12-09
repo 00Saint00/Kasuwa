@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BottomSheet, Button, Icon, StatusCard, useToast } from '@/components/ui';
+import { BottomSheet, Button, EmptyState, Icon, StatusCard } from '@/components/ui';
 import { handoverLine, handoversToCheck, handoverSummary, personName, staffMonthSummary } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -14,11 +14,11 @@ import { colors } from '@/theme';
 export default function StaffScreen() {
   const { data } = useShop();
   const now = useNow();
-  const toast = useToast();
   const [explain, setExplain] = useState(false);
 
   const toCheck = handoversToCheck(data).map((h) => handoverSummary(data, h));
   const staff = data.people.filter((p) => p.role !== 'owner' && p.active);
+  const past = data.people.filter((p) => p.role !== 'owner' && !p.active);
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
@@ -55,38 +55,64 @@ export default function StaffScreen() {
         <Text accessibilityRole="header" className="font-label text-label text-ink-muted">
           Your staff
         </Text>
-        <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
-          {staff.map((p, i) => {
-            const month = staffMonthSummary(data, p.id, now);
-            const line =
-              month.sellingDays === 0
-                ? 'No sales yet this month'
-                : month.daysWithMoneyMissing
-                  ? `${formatKobo(month.total)} · money missing on ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
-                  : `${formatKobo(month.total)} · money matched every day`;
-            return (
-              <Pressable
-                key={p.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${p.name}, ${p.role === 'manager' ? 'Manager' : 'Salesperson'}. ${line}`}
-                onPress={() => router.push({ pathname: '/person/[id]', params: { id: p.id } })}
-                className={`min-h-tap flex-row items-center gap-3 px-card py-3 active:bg-paper-sunk ${i ? 'border-t border-paper-line' : ''}`}>
-                <View className="h-10 w-10 items-center justify-center rounded-full bg-amber-tint">
-                  <Text className="font-label text-label text-amber-ink">{p.name[0]}</Text>
-                </View>
-                <View className="flex-1">
-                  <Text className="font-label text-label text-ink">
-                    {p.name} · {p.role === 'manager' ? 'Manager' : 'Salesperson'}
-                  </Text>
-                  <Text className={`font-body text-small ${month.daysWithMoneyMissing ? 'text-red' : 'text-ink-muted'}`}>{line}</Text>
-                </View>
-                <Icon name="chevron-right" size={20} color={colors.ink.muted} />
-              </Pressable>
-            );
-          })}
-        </View>
+        {staff.length === 0 ? (
+          <EmptyState icon="staff" title="No staff yet" message="Add the people who sell in your shop. Each one records their own sales." />
+        ) : (
+          <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
+            {staff.map((p, i) => {
+              const month = staffMonthSummary(data, p.id, now);
+              const line =
+                month.sellingDays === 0
+                  ? 'No sales yet this month'
+                  : month.daysWithMoneyMissing
+                    ? `${formatKobo(month.total)} · money missing on ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
+                    : `${formatKobo(month.total)} · money matched every day`;
+              return (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.name}, ${p.role === 'manager' ? 'Manager' : 'Salesperson'}. ${line}`}
+                  onPress={() => router.push({ pathname: '/person/[id]', params: { id: p.id } })}
+                  className={`min-h-tap flex-row items-center gap-3 px-card py-3 active:bg-paper-sunk ${i ? 'border-t border-paper-line' : ''}`}>
+                  <View className="h-10 w-10 items-center justify-center rounded-full bg-amber-tint">
+                    <Text className="font-label text-label text-amber-ink">{p.name[0]}</Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="font-label text-label text-ink">
+                      {p.name} · {p.role === 'manager' ? 'Manager' : 'Salesperson'}
+                    </Text>
+                    <Text className={`font-body text-small ${month.daysWithMoneyMissing ? 'text-red' : 'text-ink-muted'}`}>{line}</Text>
+                  </View>
+                  <Icon name="chevron-right" size={20} color={colors.ink.muted} />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
-        <Button label="Add staff" icon="plus" onPress={() => toast.show('Adding staff is coming next')} />
+        <Button label="Add staff" icon="plus" onPress={() => router.push('/edit-staff')} />
+
+        {past.length ? (
+          <>
+            <Text accessibilityRole="header" className="font-label text-label text-ink-muted">
+              Past staff
+            </Text>
+            <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
+              {past.map((p, i) => (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.name}, deactivated`}
+                  onPress={() => router.push({ pathname: '/edit-staff', params: { id: p.id } })}
+                  className={`min-h-tap flex-row items-center gap-3 px-card py-3 active:bg-paper-sunk ${i ? 'border-t border-paper-line' : ''}`}>
+                  <Icon name="user-x" size={20} color={colors.ink.muted} />
+                  <Text className="flex-1 font-body text-body text-ink-muted">{p.name} · deactivated</Text>
+                  <Icon name="chevron-right" size={20} color={colors.ink.muted} />
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
 
       <BottomSheet visible={explain} onClose={() => setExplain(false)} title="What does this mean?">

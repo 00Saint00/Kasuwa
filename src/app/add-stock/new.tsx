@@ -30,7 +30,7 @@ export default function NewProductScreen() {
   const [newFamily, setNewFamily] = useState<string | null>(null);
   const [packWord, setPackWord] = useState<PackWord>('carton');
   const [piecesPerPack, setPiecesPerPack] = useState(USUAL_PIECES.carton);
-  const [warnAt, setWarnAt] = useState(5);
+  const [warnAt, setWarnAt] = useState(data.shop.defaultLowStock);
 
   if (role !== 'owner') {
     return (

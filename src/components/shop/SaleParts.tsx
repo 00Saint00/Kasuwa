@@ -206,16 +206,32 @@ export function PriceSheet({
   onClose: () => void;
   onSave: (price: Kobo, reason?: PriceChangeReason) => void;
 }) {
+  const { data } = useShop();
   const [price, setPrice] = useState<Kobo | null>(startPrice);
   const [reason, setReason] = useState<PriceChangeReason | null>(startReason ?? null);
+  const locked = !byOwner && !data.shop.staffCanChangePrices;
 
   const check = checkPriceChange({
     listPrice: item.sellingPrice,
     newPrice: price ?? 0,
     reason,
     byOwner,
-    staffMayChangePrices: true,
+    staffMayChangePrices: data.shop.staffCanChangePrices,
   });
+
+  if (locked) {
+    return (
+      <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(item.sellingPrice)}`}>
+        <StatusCard
+          tone="grey"
+          icon="lock"
+          title="Only the owner can change prices"
+          message={`Sell at ${formatKobo(item.sellingPrice)}. If a customer wants a better price, ask the owner.`}
+        />
+        <Button label="Got it" onPress={onClose} />
+      </BottomSheet>
+    );
+  }
   const loss = price ? sellingBelowCost(price, item.avgCost) : null;
 
   return (

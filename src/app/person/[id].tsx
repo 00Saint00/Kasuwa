@@ -53,7 +53,11 @@ export default function PersonMonthScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3">
-        <ScreenHeader title={`${person.name} · ${MONTHS[now.getMonth()]}`} back />
+        <ScreenHeader
+          title={`${person.name} · ${MONTHS[now.getMonth()]}`}
+          back
+          action={{ label: 'Edit', onPress: () => router.push({ pathname: '/edit-staff', params: { id: person.id } }) }}
+        />
 
         <View className="gap-1 rounded-card bg-green p-card">
           <Text className="font-body-semibold text-small text-white">Total sales this month</Text>

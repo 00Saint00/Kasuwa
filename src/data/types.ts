@@ -17,9 +17,20 @@ export type StaffRole = "owner" | "manager" | "salesperson";
 
 export type Person = {
   id: string;
+  /** Full name as the owner typed it, e.g. "Amaka Okafor". */
   name: string;
   role: StaffRole;
   active: boolean;
+  /** 0XXXXXXXXXX. With it, the person can join from their own phone with an SMS code. */
+  phone?: string;
+  /**
+   * A PIN has been set for the shared shop phone. The PIN itself is never kept here:
+   * Supabase stores only a hash (staff.pin_hash).
+   */
+  hasPin?: boolean;
+  /** Managers only: the owner lets them see buying prices, profit and stock worth. Salespeople never can. */
+  canSeeMoney?: boolean;
+  addedAt?: Date;
 };
 
 export type Family = { id: string; name: string };
@@ -180,7 +191,18 @@ export type Handover = {
   ownerNote?: string;
 };
 
-export type Shop = { name: string; ownerName: string; area: string };
+export type Shop = {
+  name: string;
+  ownerName: string;
+  area: string;
+  /** 0XXXXXXXXXX, optional. */
+  phone?: string;
+  /** Staff may change a price at the till (lowering it always needs a reason). */
+  staffCanChangePrices: boolean;
+  /** "Warn me at" for new products, in pieces. */
+  defaultLowStock: number;
+  stockCheckReminder: "weekly" | "monthly";
+};
 
 export type CartLine = {
   itemId: string;

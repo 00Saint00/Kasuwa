@@ -15,3 +15,4 @@ export * from './credit.ts';
 export * from './names.ts';
 export * from './product.ts';
 export * from './sellers.ts';
+export * from './staff.ts';

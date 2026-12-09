@@ -11,10 +11,10 @@ import type { Batch, Customer, DebtPayment, Expense, Family, Handover, Item, Per
 const DAYS_OF_HISTORY = 60;
 
 const people: Person[] = [
-  { id: 'ngozi', name: 'Ngozi', role: 'owner', active: true },
-  { id: 'amaka', name: 'Amaka', role: 'salesperson', active: true },
-  { id: 'tunde', name: 'Tunde', role: 'salesperson', active: true },
-  { id: 'bisi', name: 'Bisi', role: 'salesperson', active: true },
+  { id: 'ngozi', name: 'Ngozi', role: 'owner', active: true, phone: '08031112222' },
+  { id: 'amaka', name: 'Amaka', role: 'salesperson', active: true, phone: '08035551212', hasPin: true },
+  { id: 'tunde', name: 'Tunde', role: 'salesperson', active: true, hasPin: true },
+  { id: 'bisi', name: 'Bisi', role: 'salesperson', active: true, phone: '08024445555' },
 ];
 
 const families: Family[] = [
@@ -250,7 +250,15 @@ export function createSampleShop(now: Date): ShopData {
   }
 
   return {
-    shop: { name: 'Ngozi Stores', ownerName: 'Ngozi Obiora', area: 'Ikeja, Lagos' },
+    shop: {
+      name: 'Ngozi Stores',
+      ownerName: 'Ngozi Obiora',
+      area: 'Ikeja, Lagos',
+      phone: '08031112222',
+      staffCanChangePrices: true,
+      defaultLowStock: 5,
+      stockCheckReminder: 'weekly',
+    },
     people,
     families,
     items,

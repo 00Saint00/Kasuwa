@@ -13,6 +13,8 @@ import {
 import {
   checkPayments,
   checkSaleEdit,
+  checkStaff,
+  normalisePhone,
   needsCustomer,
   normaliseName,
   type DifferenceReason,
@@ -37,7 +39,9 @@ import type {
   ExpenseCategory,
   Handover,
   Item,
+  Person,
   Sale,
+  Shop,
   SaleLineRecord,
   ShopData,
   StockCheckDraft,
@@ -136,7 +140,33 @@ type ShopStore = {
     byId: string,
     reasons: Record<string, DifferenceReason>,
   ) => void;
+  /** Add a new staff member or save changes to one. Returns the person, or null if the details don't pass. */
+  saveStaff: (draft: StaffDraft) => Person | null;
+  /** Deactivate: they can't get in any more, but their sales and handovers stay in the records. */
+  setStaffActive: (id: string, active: boolean) => void;
+  updateShop: (settings: ShopSettings) => void;
 };
+
+export type StaffDraft = {
+  /** Leave out to add a new person. */
+  id?: string;
+  name: string;
+  phone: string;
+  role: "manager" | "salesperson";
+  canSeeMoney: boolean;
+  /** True when a PIN was set on this screen (the digits themselves are not kept in the app's data). */
+  pinSet: boolean;
+};
+
+export type ShopSettings = Pick<
+  Shop,
+  | "name"
+  | "ownerName"
+  | "phone"
+  | "staffCanChangePrices"
+  | "defaultLowStock"
+  | "stockCheckReminder"
+>;
 
 type NewProduct = {
   familyId: string | null;
@@ -583,6 +613,62 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     [stockCheckDraft],
   );
 
+  const saveStaff = useCallback(
+    (draft: StaffDraft): Person | null => {
+      const existing = draft.id
+        ? data.people.find((p) => p.id === draft.id && p.role !== "owner")
+        : undefined;
+      if (draft.id && !existing) return null;
+      const hasPin = draft.pinSet || Boolean(existing?.hasPin);
+      const others = data.people.filter((p) => p.id !== draft.id);
+      if (!checkStaff({ name: draft.name, phone: draft.phone, hasPin }, others).ok)
+        return null;
+      const person: Person = {
+        ...existing,
+        id: existing?.id ?? `staff-${Date.now()}`,
+        name: draft.name.replace(/\s+/g, " ").trim(),
+        role: draft.role,
+        active: existing?.active ?? true,
+        phone: draft.phone.trim() ? (normalisePhone(draft.phone) ?? undefined) : undefined,
+        hasPin,
+        // Only managers can ever see money; a salesperson never can.
+        canSeeMoney: draft.role === "manager" && draft.canSeeMoney,
+        addedAt: existing?.addedAt ?? new Date(),
+      };
+      setData((d) => ({
+        ...d,
+        people: existing
+          ? d.people.map((p) => (p.id === person.id ? person : p))
+          : [...d.people, person],
+      }));
+      return person;
+    },
+    [data.people],
+  );
+
+  const setStaffActive = useCallback((id: string, active: boolean) => {
+    setData((d) => ({
+      ...d,
+      people: d.people.map((p) =>
+        p.id === id && p.role !== "owner" ? { ...p, active } : p,
+      ),
+    }));
+  }, []);
+
+  const updateShop = useCallback((settings: ShopSettings) => {
+    setData((d) => ({
+      ...d,
+      shop: {
+        ...d.shop,
+        ...settings,
+        name: settings.name.replace(/\s+/g, " ").trim() || d.shop.name,
+        ownerName:
+          settings.ownerName.replace(/\s+/g, " ").trim() || d.shop.ownerName,
+        defaultLowStock: Math.max(0, Math.round(settings.defaultLowStock)),
+      },
+    }));
+  }, []);
+
   const value = useMemo<ShopStore>(
     () => ({
       data,
@@ -608,6 +694,9 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       setStockCount,
       cancelStockCheck,
       finishStockCheck,
+      saveStaff,
+      setStaffActive,
+      updateShop,
     }),
     [
       data,
@@ -633,6 +722,9 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       setStockCount,
       cancelStockCheck,
       finishStockCheck,
+      saveStaff,
+      setStaffActive,
+      updateShop,
     ],
   );
 
