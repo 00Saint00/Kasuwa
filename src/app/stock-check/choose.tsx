@@ -70,6 +70,16 @@ export default function ChooseCountScreen() {
     });
   const toggle = (id: string) => toggleGroup([id]);
 
+  // Families start folded; tap the name to open. Searching opens them all.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggleFamily = (id: string) =>
+    setOpenIds((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   const q = query.trim().toLowerCase();
   const shown = groups
     .map((g) => ({
@@ -118,20 +128,34 @@ export default function ChooseCountScreen() {
         {shown.map(({ family, items }) => {
           const familyIds = items.map((i) => i.id);
           const on = allPicked(familyIds);
+          const ticked = familyIds.filter((id) => picked.has(id)).length;
+          const open = q.length > 0 || openIds.has(family.id);
           return (
             <View key={family.id} className="gap-1">
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`All ${family.name}, ${items.length} ${items.length === 1 ? 'item' : 'items'}`}
-                onPress={() => toggleGroup(familyIds)}
-                className="min-h-tap flex-row items-center gap-3 rounded-sm pt-1 active:bg-paper-sunk">
-                <Tick on={on} />
-                <Text className="flex-1 font-label text-label text-green-ink">{family.name}</Text>
-                <Text className="font-body text-small text-ink-muted">
-                  {items.length} {items.length === 1 ? 'item' : 'items'}
-                </Text>
-              </Pressable>
+              <View className="min-h-tap flex-row items-center gap-1 rounded-card border border-paper-line bg-paper-card pl-2">
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`Tick all ${family.name}`}
+                  onPress={() => toggleGroup(familyIds)}
+                  hitSlop={6}
+                  className="min-h-tap min-w-tap items-center justify-center rounded-sm active:bg-paper-sunk">
+                  <Tick on={on} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={`${family.name}, ${ticked} of ${items.length} ticked. ${open ? 'Tap to hide' : 'Tap to show'}`}
+                  onPress={() => toggleFamily(family.id)}
+                  className="min-h-tap flex-1 flex-row items-center gap-2 pr-card active:bg-paper-sunk">
+                  <Text className="flex-1 font-label text-label text-green-ink">{family.name}</Text>
+                  <Text className="font-body text-small text-ink-muted">
+                    {ticked ? `${ticked} of ${items.length} ticked` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+                  </Text>
+                  <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.ink.muted} />
+                </Pressable>
+              </View>
+              {open ? (
               <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
                 {items.map((i, idx) => (
                   <ItemTick
@@ -145,6 +169,7 @@ export default function ChooseCountScreen() {
                   />
                 ))}
               </View>
+              ) : null}
             </View>
           );
         })}

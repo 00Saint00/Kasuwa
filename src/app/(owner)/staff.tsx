@@ -61,12 +61,15 @@ export default function StaffScreen() {
           <View className="overflow-hidden rounded-card border border-paper-line bg-paper-card">
             {staff.map((p, i) => {
               const month = staffMonthSummary(data, p.id, now);
-              const line =
+              // Two separate lines, so what she sold is never read as what is missing.
+              const sold = month.sellingDays === 0 ? 'No sales yet this month' : `Sold ${formatKobo(month.total)} this month`;
+              const money =
                 month.sellingDays === 0
-                  ? 'No sales yet this month'
+                  ? undefined
                   : month.daysWithMoneyMissing
-                    ? `${formatKobo(month.total)} · money missing on ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
-                    : `${formatKobo(month.total)} · money matched every day`;
+                    ? `${formatKobo(month.moneyGap)} short over ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
+                    : 'Money matched every day';
+              const line = money ? `${sold}. ${money}` : sold;
               return (
                 <Pressable
                   key={p.id}
@@ -81,7 +84,10 @@ export default function StaffScreen() {
                     <Text className="font-label text-label text-ink">
                       {p.name} · {p.role === 'manager' ? 'Manager' : 'Salesperson'}
                     </Text>
-                    <Text className={`font-body text-small ${month.daysWithMoneyMissing ? 'text-red' : 'text-ink-muted'}`}>{line}</Text>
+                    <Text className="font-body text-small text-ink-muted">{sold}</Text>
+                    {money ? (
+                      <Text className={`font-body text-small ${month.daysWithMoneyMissing ? 'text-amber-ink' : 'text-ink-muted'}`}>{money}</Text>
+                    ) : null}
                   </View>
                   <Icon name="chevron-right" size={20} color={colors.ink.muted} />
                 </Pressable>

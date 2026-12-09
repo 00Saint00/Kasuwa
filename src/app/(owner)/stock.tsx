@@ -41,6 +41,16 @@ export default function StockScreen() {
     if (filter === 'not-selling') return notSelling.has(i.id);
     return true;
   });
+  // Families start folded so a big shop isn't one long scroll. Searching or filtering opens them all.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const forceOpen = q.length > 0 || filter !== 'all';
+  const toggleFamily = (id: string) =>
+    setOpenIds((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const groups = data.families
     .map((f) => ({ family: f, items: visible.filter((i) => i.familyId === f.id) }))
     .filter((g) => g.items.length > 0);
@@ -84,10 +94,19 @@ export default function StockScreen() {
             <EmptyState icon="check-circle" title="Nothing here" message="No items match this filter right now." />
           )
         ) : (
-          groups.map((g) => (
+          groups.map((g) => {
+            const open = forceOpen || openIds.has(g.family.id);
+            const low = g.items.filter((i) => levelOf(i) !== 'ok').length;
+            return (
             <View key={g.family.id} className="gap-2">
-              <FamilyHeader name={g.family.name} count={g.items.length} />
-              {g.items.map((i) => (
+              <FamilyHeader
+                name={g.family.name}
+                count={g.items.length}
+                open={open}
+                onToggle={forceOpen ? undefined : () => toggleFamily(g.family.id)}
+                note={low ? `${low} low or out` : undefined}
+              />
+              {open ? g.items.map((i) => (
                 <StockRow
                   key={i.id}
                   title={i.name}
@@ -96,9 +115,10 @@ export default function StockScreen() {
                   subtitle={notSelling.has(i.id) ? 'Not sold in 3 weeks' : undefined}
                   onPress={() => router.push({ pathname: '/product/[id]', params: { id: i.id } })}
                 />
-              ))}
+              )) : null}
             </View>
-          ))
+            );
+          })
         )}
 
         <Button label="Add stock" icon="plus" className="mt-2" onPress={() => router.push('/add-stock/find')} />

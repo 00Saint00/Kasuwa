@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { checkNewProduct, guessFamily, variantNameFor } from './product.ts';
+import { checkNewProduct, guessFamily, suggestFamily, variantNameFor } from './product.ts';
 
 const families = [
   { id: 'indomie', name: 'Indomie' },
@@ -26,7 +26,14 @@ describe('adding a new product (screen 13)', () => {
 
   test('a name and a family are needed', () => {
     assert.equal(checkNewProduct({ name: '  ', familyId: 'indomie', packWord: 'carton', piecesPerPack: 40 }, shop).problem, 'no-name');
-    assert.equal(checkNewProduct({ name: 'Rice 5kg', familyId: null, packWord: 'bag', piecesPerPack: 1 }, shop).problem, 'no-family');
+  });
+
+  test('no family is allowed: it saves into Other', () => {
+    const r = checkNewProduct({ name: 'Rice 5kg', familyId: null, packWord: 'bag', piecesPerPack: 1 }, shop);
+    assert.equal(r.ok, true);
+    assert.equal(r.variantName, 'Rice 5kg');
+    const withOther = { families: [...families, { id: 'other', name: 'Other' }], items: [{ id: 'rice', familyId: 'other', name: 'Rice 5kg' }] };
+    assert.equal(checkNewProduct({ name: 'rice 5KG', familyId: null, packWord: 'bag', piecesPerPack: 1 }, withOther).problem, 'already-in-stock');
   });
 
   test('a new family that already exists is used instead of making a twin', () => {
@@ -43,5 +50,23 @@ describe('adding a new product (screen 13)', () => {
 
   test('pieces per pack must be a whole number from 1', () => {
     assert.equal(checkNewProduct({ name: 'Rice 5kg', familyId: 'golden-penny', packWord: 'bag', piecesPerPack: 0 }, shop).problem, 'pieces');
+  });
+
+  test('family guessing: start, anywhere in the name, then from similar products', () => {
+    const fams = [...families, { id: 'peak', name: 'Peak' }];
+    const its = [...items, { id: 'peak-tin', familyId: 'peak', name: 'Milk Tin 400g' }];
+    assert.deepEqual(suggestFamily('Indomie Chicken', fams, its), { kind: 'existing', family: fams[0], how: 'start' });
+    assert.deepEqual(suggestFamily('Chicken Indomie noodles', fams, its), { kind: 'existing', family: fams[0], how: 'inside' });
+    assert.deepEqual(suggestFamily('chicken noodles 120g', fams, its), { kind: 'existing', family: fams[0], how: 'products' });
+    assert.deepEqual(suggestFamily('milk sachet', fams, its), { kind: 'existing', family: fams[2], how: 'products' });
+  });
+
+  test('family guessing: sizes do not count, and with no match the first word is a new family', () => {
+    assert.equal(suggestFamily('70g', families, items), undefined);
+    assert.deepEqual(suggestFamily('Titus sardine 125g', families, items), { kind: 'new', name: 'Titus' });
+    assert.equal(suggestFamily('  ', families, items), undefined);
+    // "Chicken" in two families is no help.
+    const two = [...items, { id: 'x', familyId: 'golden-penny', name: 'Chicken Spice' }];
+    assert.deepEqual(suggestFamily('Chicken Wings', families, two), { kind: 'new', name: 'Chicken' });
   });
 });

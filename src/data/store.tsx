@@ -19,6 +19,8 @@ import {
   piecesAfterAccepting,
   needsCustomer,
   normaliseName,
+  OTHER_FAMILY,
+  sameName,
   type DifferenceReason,
   type MoneyInMethod,
   type PackWord,
@@ -50,6 +52,9 @@ import type {
   StaffCountList,
   StockCheckDraft,
 } from "./types";
+
+/** Where a product goes when no family is chosen. */
+const OTHER_FAMILY_ID = "family-other";
 
 type ShopStore = {
   data: ShopData;
@@ -568,13 +573,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
 
   const addProduct = useCallback((input: NewProduct): Item => {
     const stamp = Date.now();
-    const newFamily =
-      !input.familyId && input.newFamily?.trim()
-        ? { id: `family-${stamp}`, name: input.newFamily.trim() }
-        : null;
+    const typed = input.newFamily?.trim();
+    // No family chosen: it goes in Other, made the first time it is needed.
+    const newFamily = input.familyId
+      ? null
+      : { id: typed ? `family-${stamp}` : OTHER_FAMILY_ID, name: typed || OTHER_FAMILY };
     const item: Item = {
       id: `item-${stamp}`,
-      familyId: input.familyId ?? newFamily?.id ?? "",
+      familyId: input.familyId ?? newFamily?.id ?? OTHER_FAMILY_ID,
       name: input.name.replace(/\s+/g, " ").trim(),
       packWord: input.packWord,
       piecesPerPack: input.packWord === "piece" ? 1 : input.piecesPerPack,
@@ -585,11 +591,15 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       lowStockLevel: input.lowStockLevel,
       addedAt: new Date(),
     };
-    setData((d) => ({
-      ...d,
-      families: newFamily ? [...d.families, newFamily] : d.families,
-      items: [...d.items, item],
-    }));
+    setData((d) => {
+      // Never make a twin: an "Other" (or a typed family) the shop already has is used.
+      const twin = newFamily ? d.families.find((f) => sameName(f.name, newFamily.name)) : undefined;
+      return {
+        ...d,
+        families: newFamily && !twin ? [...d.families, newFamily] : d.families,
+        items: [...d.items, { ...item, familyId: twin?.id ?? item.familyId }],
+      };
+    });
     return item;
   }, []);
 

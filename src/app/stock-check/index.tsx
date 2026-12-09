@@ -14,6 +14,7 @@ import { useShop } from '@/data/store';
 import type { Item } from '@/data/types';
 import { checkRow, describePieces, summariseStockCheck } from '@/domain';
 import { useSession } from '@/lib/session';
+import { useStepBack } from '@/lib/stepBack';
 import { colors } from '@/theme';
 
 function DifferenceTag({ difference }: { difference: number }) {
@@ -43,6 +44,11 @@ export default function StockCheckScreen() {
   const [value, setValue] = useState<number | null>(null);
   const [throwing, setThrowing] = useState(false);
   const [query, setQuery] = useState('');
+  // Back goes to the item before, and leaves the count only from the first one. Nothing counted is lost.
+  const steps = useStepBack<string>((id) => {
+    setCurrentId(id);
+    setValue(null);
+  });
 
   if (role !== 'owner') {
     return (
@@ -93,6 +99,7 @@ export default function StockCheckScreen() {
   const single = items.length === 1;
 
   const choose = (id: string) => {
+    steps.remember(current?.id);
     setCurrentId(id);
     setValue(null);
   };
@@ -102,6 +109,7 @@ export default function StockCheckScreen() {
     setStockCount(current.id, shown);
     const next = nextUncounted(current.id);
     setValue(null);
+    steps.remember(current.id);
     if (next) setCurrentId(next.id);
     else {
       setCurrentId(null);
@@ -112,7 +120,7 @@ export default function StockCheckScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
-        <ScreenHeader title={single ? 'Adjust stock' : 'Stock check'} back />
+        <ScreenHeader title={single ? 'Adjust stock' : 'Stock check'} back={steps.back} />
 
         {!single ? (
           <Card>

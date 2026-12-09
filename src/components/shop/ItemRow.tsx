@@ -29,16 +29,46 @@ export function ItemIcon({ dim = false }: { dim?: boolean }) {
 }
 
 /** Family heading in grouped lists: "Indomie ........ 3 items". */
-export function FamilyHeader({ name, count }: { name: string; count: number }) {
+/**
+ * A family's name over its items. With `onToggle` it folds: tap to show or hide the items, so a long list stays
+ * short. `note` shows beside the count, like "1 low", so a folded family still says when it needs a look.
+ */
+export function FamilyHeader({
+  name,
+  count,
+  open,
+  onToggle,
+  note,
+}: {
+  name: string;
+  count: number;
+  open?: boolean;
+  onToggle?: () => void;
+  note?: string;
+}) {
+  const items = `${count} ${count === 1 ? 'item' : 'items'}`;
+  if (!onToggle) {
+    return (
+      <View className="flex-row items-baseline justify-between pt-2">
+        <Text accessibilityRole="header" className="font-label text-label text-green-ink">
+          {name}
+        </Text>
+        <Text className="font-body text-small text-ink-muted">{items}</Text>
+      </View>
+    );
+  }
   return (
-    <View className="flex-row items-baseline justify-between pt-2">
-      <Text accessibilityRole="header" className="font-label text-label text-green-ink">
-        {name}
-      </Text>
-      <Text className="font-body text-small text-ink-muted">
-        {count} {count === 1 ? 'item' : 'items'}
-      </Text>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: !!open }}
+      accessibilityLabel={`${name}, ${items}${note ? `, ${note}` : ''}. ${open ? 'Tap to hide' : 'Tap to show'}`}
+      onPress={onToggle}
+      className="min-h-tap flex-row items-center gap-2 rounded-card border border-paper-line bg-paper-card px-card active:bg-paper-sunk">
+      <Text className="flex-1 font-label text-label text-green-ink">{name}</Text>
+      {note ? <Text className="font-label text-small text-amber-ink">{note}</Text> : null}
+      <Text className="font-body text-small text-ink-muted">{items}</Text>
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.ink.muted} />
+    </Pressable>
   );
 }
 

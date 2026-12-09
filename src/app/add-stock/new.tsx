@@ -8,11 +8,11 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Chip, ChipGroup, Icon, QuantityStepper, ScreenHeader, StatusCard, TextField } from '@/components/ui';
+import { BottomSheet, Button, ChipGroup, Icon, QuantityStepper, ScreenHeader, SearchField, StatusCard, TextField } from '@/components/ui';
 import { PACK_WORD_OPTIONS } from '@/data/labels';
 import { findItem, itemTitle } from '@/data/selectors';
 import { useShop } from '@/data/store';
-import { checkNewProduct, guessFamily, similarProducts, type PackWord } from '@/domain';
+import { checkNewProduct, matchNames, normaliseName, OTHER_FAMILY, sameName, similarProducts, suggestFamily, type PackWord } from '@/domain';
 import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -25,9 +25,10 @@ export default function NewProductScreen() {
   const { role } = useSession();
 
   const [name, setName] = useState(params.name ?? '');
-  const [familyId, setFamilyId] = useState<string | null>(() => guessFamily(params.name ?? '', data.families)?.id ?? null);
-  const [pickedFamily, setPickedFamily] = useState(false);
-  const [newFamily, setNewFamily] = useState<string | null>(null);
+  /** 'auto' follows the guess from the name until the owner picks a family themselves. */
+  const [choice, setChoice] = useState<FamilyChoice>({ kind: 'auto' });
+  const [familyOpen, setFamilyOpen] = useState(false);
+  const [familySearch, setFamilySearch] = useState('');
   const [packWord, setPackWord] = useState<PackWord>('carton');
   const [piecesPerPack, setPiecesPerPack] = useState(USUAL_PIECES.carton);
   const [warnAt, setWarnAt] = useState(data.shop.defaultLowStock);
@@ -41,16 +42,45 @@ export default function NewProductScreen() {
     );
   }
 
-  const check = checkNewProduct({ name, familyId, newFamily: newFamily ?? undefined, packWord, piecesPerPack }, data);
+  const guess = choice.kind === 'auto' ? suggestFamily(name, data.families, data.items) : undefined;
+  const familyId = choice.kind === 'existing' ? choice.id : guess?.kind === 'existing' ? guess.family.id : null;
+  const newFamily = choice.kind === 'new' ? choice.name : guess?.kind === 'new' ? guess.name : undefined;
+  const check = checkNewProduct({ name, familyId, newFamily, packWord, piecesPerPack }, data);
+  const familyName = familyId
+    ? data.families.find((f) => f.id === familyId)?.name
+    : newFamily
+      ? check.existingFamilyId
+        ? data.families.find((f) => f.id === check.existingFamilyId)?.name
+        : newFamily
+      : undefined;
+  const isNewFamily = !!newFamily && !check.existingFamilyId;
+  const familyNote =
+    choice.kind === 'auto' && guess
+      ? guess.kind === 'new'
+        ? 'A new family, from the first word of the name. Tap to change.'
+        : guess.how === 'products'
+          ? 'Guessed from products like it. Tap to change.'
+          : 'Guessed from the name. Tap to change.'
+      : !familyName
+        ? 'No family: it will be saved under Other. Tap to choose one.'
+        : undefined;
+
+  // Families in the dropdown: A to Z, or the closest matches while searching.
+  const sorted = [...data.families].sort((a, b) => a.name.localeCompare(b.name));
+  const shown = familySearch.trim() ? matchNames(familySearch, sorted, (f) => f.name, 50) : sorted;
+  const typedNew = familySearch.trim();
+  const canMakeNew = typedNew.length >= 2 && !data.families.some((f) => sameName(f.name, typedNew));
+  const countIn = (id: string) => data.items.filter((i) => i.familyId === id).length;
+  const pick = (c: FamilyChoice) => {
+    setChoice(c);
+    setFamilyOpen(false);
+    setFamilySearch('');
+  };
   const similar = name.trim().length >= 2 ? similarProducts(name, data.items, (i) => itemTitle(data, i)) : [];
   const dupe = check.duplicateOf ? findItem(data, check.duplicateOf) : undefined;
   const single = packWord === 'piece' || packWord === 'bag';
 
-  const onName = (t: string) => {
-    setName(t);
-    // Until the owner picks a family themselves, guess it from the name ("Indomie Chicken" → Indomie).
-    if (!pickedFamily && newFamily === null) setFamilyId(guessFamily(t, data.families)?.id ?? null);
-  };
+  const onName = (t: string) => setName(t);
 
   const onPack = (p: PackWord) => {
     setPackWord(p);
@@ -61,7 +91,7 @@ export default function NewProductScreen() {
     if (!check.ok) return;
     const item = addProduct({
       familyId: familyId ?? check.existingFamilyId ?? null,
-      newFamily: newFamily ?? undefined,
+      newFamily,
       name: check.variantName,
       packWord,
       piecesPerPack: packWord === 'piece' ? 1 : piecesPerPack,
@@ -73,9 +103,7 @@ export default function NewProductScreen() {
   const hint =
     check.problem === 'no-name'
       ? 'Type the product name.'
-      : check.problem === 'no-family'
-        ? 'Choose which family it belongs to.'
-        : check.problem === 'already-in-stock'
+      : check.problem === 'already-in-stock'
           ? 'This product is already in your stock.'
           : 'Next you add the price and how many you bought.';
 
@@ -124,41 +152,19 @@ export default function NewProductScreen() {
 
         <View className="gap-2">
           <Text className="font-label text-label text-ink">Which family?</Text>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Which family?" className="flex-row flex-wrap gap-2">
-            {data.families.map((f) => (
-              <Chip
-                key={f.id}
-                label={f.name}
-                selected={newFamily === null && familyId === f.id}
-                onPress={() => {
-                  setFamilyId(f.id);
-                  setNewFamily(null);
-                  setPickedFamily(true);
-                }}
-              />
-            ))}
-            <Chip
-              label="New family"
-              icon="plus"
-              selected={newFamily !== null}
-              onPress={() => {
-                setNewFamily('');
-                setFamilyId(null);
-                setPickedFamily(true);
-              }}
-            />
-          </View>
-          {newFamily !== null ? (
-            <TextField
-              label="Family name"
-              helper="The brand or kind, e.g. Golden Penny, Dangote, Rice"
-              value={newFamily}
-              onChangeText={setNewFamily}
-              autoCapitalize="words"
-              error={check.existingFamilyId ? 'You already have this family. It will be used.' : undefined}
-            />
-          ) : null}
-          {familyId || newFamily ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Which family? ${familyName ?? `None, saved under ${OTHER_FAMILY}`}${isNewFamily ? ', new family' : ''}. Tap to change`}
+            onPress={() => setFamilyOpen(true)}
+            className="min-h-button flex-row items-center gap-2 rounded-field border border-paper-line bg-paper-card px-4 active:bg-paper-sunk">
+            <Text className={`flex-1 font-body-semibold text-body ${familyName ? 'text-ink' : 'text-ink-muted'}`}>
+              {familyName ?? OTHER_FAMILY}
+            </Text>
+            {isNewFamily ? <Text className="font-label text-small text-green-ink">New</Text> : null}
+            <Icon name="chevron-down" size={20} color={colors.ink.muted} />
+          </Pressable>
+          {familyNote ? <Text className="font-body text-small text-ink-muted">{familyNote}</Text> : null}
+          {name.trim() ? (
             <Text className="font-body text-small text-ink-muted">Saved as: {check.variantName || '…'}</Text>
           ) : null}
         </View>
@@ -199,6 +205,69 @@ export default function NewProductScreen() {
         <Button label="Save product" icon="check-circle" disabled={!check.ok} onPress={save} />
         <Text className="text-center font-body text-small text-ink-muted">{hint}</Text>
       </View>
+
+      <BottomSheet
+        visible={familyOpen}
+        onClose={() => {
+          setFamilyOpen(false);
+          setFamilySearch('');
+        }}
+        title="Which family?"
+        aside={`${data.families.length} families`}>
+        <SearchField value={familySearch} onChangeText={setFamilySearch} placeholder="Search or type a new family" label="Search families" />
+        <ScrollView style={{ maxHeight: 340 }} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-1.5">
+          {canMakeNew ? (
+            <FamilyRow icon="plus" label={`Make new family: ${typedNew}`} onPress={() => pick({ kind: 'new', name: typedNew })} />
+          ) : null}
+          {shown.map((f) => (
+            <FamilyRow
+              key={f.id}
+              label={f.name}
+              aside={`${countIn(f.id)} ${countIn(f.id) === 1 ? 'item' : 'items'}`}
+              selected={familyId === f.id || (!!familyName && normaliseName(familyName) === normaliseName(f.name))}
+              onPress={() => pick({ kind: 'existing', id: f.id })}
+            />
+          ))}
+          {!shown.length && !canMakeNew ? (
+            <Text className="py-2 font-body text-small text-ink-muted">No family called that. Type at least 2 letters to make one.</Text>
+          ) : null}
+          {!data.families.some((f) => sameName(f.name, OTHER_FAMILY)) ? (
+            <FamilyRow label={`No family (save under ${OTHER_FAMILY})`} selected={!familyName} onPress={() => pick({ kind: 'none' })} />
+          ) : null}
+        </ScrollView>
+      </BottomSheet>
     </SafeAreaView>
+  );
+}
+
+type FamilyChoice = { kind: 'auto' } | { kind: 'existing'; id: string } | { kind: 'new'; name: string } | { kind: 'none' };
+
+function FamilyRow({
+  label,
+  aside,
+  selected,
+  icon,
+  onPress,
+}: {
+  label: string;
+  aside?: string;
+  selected?: boolean;
+  icon?: 'plus';
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected: !!selected }}
+      accessibilityLabel={aside ? `${label}, ${aside}` : label}
+      onPress={onPress}
+      className={`min-h-tap flex-row items-center gap-2 rounded-card border px-card ${
+        selected ? 'border-green bg-green-tint' : 'border-paper-line bg-paper-card'
+      } active:bg-paper-sunk`}>
+      {icon ? <Icon name={icon} size={18} color={colors.green.ink} /> : null}
+      <Text className={`flex-1 font-body-semibold text-body ${icon ? 'text-green-ink' : 'text-ink'}`}>{label}</Text>
+      {aside ? <Text className="font-body text-small text-ink-muted">{aside}</Text> : null}
+      {selected ? <Icon name="check" size={18} color={colors.green.ink} /> : null}
+    </Pressable>
   );
 }

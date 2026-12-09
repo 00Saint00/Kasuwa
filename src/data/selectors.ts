@@ -25,6 +25,8 @@ import {
   paymentBreakdown,
   profitSummary,
   stockLevel,
+  OTHER_FAMILY,
+  sameName,
   stockOnShelfWorth,
   sum,
   type HandoverCheck,
@@ -41,7 +43,9 @@ import { daysAgo, periodStart, startOfDay, type Period } from '@/lib/time';
 import type { CountRequest, Customer, DebtPayment, Handover, Item, Sale, ShopData, StaffCount } from './types';
 
 export const itemTitle = (data: ShopData, item: Item) => {
-  const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
+  const found = data.families.find((f) => f.id === item.familyId)?.name ?? '';
+  // Products with no family sit under Other, but "Other" is not part of their name.
+  const family = sameName(found, OTHER_FAMILY) ? '' : found;
   // "Milo 400g" in the Milo family stays "Milo 400g", not "Milo Milo 400g".
   if (family && item.name.toLowerCase().startsWith(family.toLowerCase())) return item.name;
   return `${family} ${item.name}`.trim();
@@ -504,7 +508,7 @@ export type MonthlySummary = ReturnType<typeof monthlySummary>;
 
 /** "₦4,500 missing" / "Money matched" / "No sales" for one handover check. */
 export function handoverLine(check: Pick<HandoverCheck, 'status' | 'moneyMissing' | 'over'>) {
-  if (check.status === 'money-missing') return `${formatKobo(check.moneyMissing)} missing`;
+  if (check.status === 'money-missing') return `${formatKobo(check.moneyMissing)} short of the sales`;
   if (check.status === 'over') return `${formatKobo(check.over)} more than the sales`;
   if (check.status === 'no-sales') return 'No sales';
   return 'Money matched';

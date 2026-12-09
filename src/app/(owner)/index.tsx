@@ -65,7 +65,13 @@ export default function HomeScreen() {
             />
           </View>
           <View className="flex-row gap-3">
-            <StatTile size="sm" label="Shop expenses" amount={figures.shopExpenses} onPress={() => router.push('/expenses')} />
+            <StatTile
+              size="sm"
+              label="Shop expenses"
+              amount={figures.shopExpenses}
+              hint={PERIOD_WORDS[period].replace(/^./, (c) => c.toUpperCase())}
+              onPress={() => router.push({ pathname: '/expenses', params: { period } })}
+            />
             <StatTile size="sm" label="Money spent on stock" amount={figures.moneySpent} />
           </View>
           <View className="flex-row gap-3">

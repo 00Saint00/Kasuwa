@@ -14,6 +14,7 @@ import { useNow, useShop } from '@/data/store';
 import type { Item } from '@/data/types';
 import { describePieces } from '@/domain';
 import { useSession } from '@/lib/session';
+import { useStepBack } from '@/lib/stepBack';
 import { colors } from '@/theme';
 
 export default function StaffCountScreen() {
@@ -27,6 +28,14 @@ export default function StaffCountScreen() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
+  // Back goes to the item before (showing your own number for it), and leaves only from the first one.
+  const steps = useStepBack<string>((id) => {
+    setCurrentId(id);
+    const own = data.staffCounts
+      .filter((c) => c.byId === personId && c.itemId === id && (!list || c.at >= list.startedAt))
+      .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+    setTyped(own ? String(own.counted) : '');
+  });
 
   if (role !== 'salesperson' || !list) {
     return (
@@ -59,6 +68,7 @@ export default function StaffCountScreen() {
   const number = typed === '' ? null : parseInt(typed, 10);
 
   const choose = (id: string) => {
+    steps.remember(current?.id);
     setCurrentId(id);
     const m = latest.get(id);
     // Changing your own count starts from your own number, never from the records.
@@ -72,6 +82,7 @@ export default function StaffCountScreen() {
       return;
     }
     toast.show('Saved');
+    steps.remember(current.id);
     const next = firstNotCounted(current.id);
     setTyped('');
     setCurrentId(next?.id ?? null);
@@ -90,7 +101,7 @@ export default function StaffCountScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
-        <ScreenHeader title="Stock count" back />
+        <ScreenHeader title="Stock count" back={steps.back} />
         <Text className="font-label text-label text-ink">
           {done.length} of {items.length} counted
         </Text>

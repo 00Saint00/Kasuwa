@@ -16,6 +16,8 @@ const MAP = {
   'end-of-day': ['mci', 'hand-coin-outline'],
   plus: ['feather', 'plus'],
   check: ['feather', 'check'],
+  'chevron-down': ['feather', 'chevron-down'],
+  'chevron-up': ['feather', 'chevron-up'],
   list: ['feather', 'list'],
   grid: ['feather', 'grid'],
   search: ['feather', 'search'],
