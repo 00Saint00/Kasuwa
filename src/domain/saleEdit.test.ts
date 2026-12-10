@@ -23,19 +23,23 @@ describe('who can fix a sale', () => {
   const sale = { at: new Date(2026, 11, 1, 10, 0), staffId: 'amaka', voided: false };
   const base = { sale, personId: 'amaka', byOwner: false, now, handoverSent: false };
 
-  test('a salesperson can fix their own sale today, before their handover', () => {
-    assert.deepEqual(canEditSale(base), { ok: true });
+  test('a salesperson changes their own sale themselves today, before their end of day', () => {
+    assert.deepEqual(canEditSale(base), { ok: true, needsOwner: false });
   });
 
-  test("not someone else's sale, not yesterday's, not after the handover, never a voided one", () => {
+  test('after their end of day, or on a later day, the change goes to the owner', () => {
+    assert.deepEqual(canEditSale({ ...base, handoverSent: true }), { ok: true, needsOwner: true });
+    assert.deepEqual(canEditSale({ ...base, now: new Date(2026, 11, 2, 9, 0) }), { ok: true, needsOwner: true });
+  });
+
+  test("never someone else's sale, a voided one, or one more than a week old", () => {
     assert.deepEqual(canEditSale({ ...base, personId: 'tunde' }), { ok: false, why: 'not-yours' });
-    assert.deepEqual(canEditSale({ ...base, now: new Date(2026, 11, 2, 9, 0) }), { ok: false, why: 'not-today' });
-    assert.deepEqual(canEditSale({ ...base, handoverSent: true }), { ok: false, why: 'handover-sent' });
     assert.deepEqual(canEditSale({ ...base, sale: { ...sale, voided: true } }), { ok: false, why: 'voided' });
+    assert.deepEqual(canEditSale({ ...base, now: new Date(2026, 11, 9, 9, 0) }), { ok: false, why: 'too-old' });
   });
 
   test('the owner can fix any sale that is not voided', () => {
-    assert.deepEqual(canEditSale({ ...base, personId: 'ngozi', byOwner: true, now: new Date(2026, 11, 9) }), { ok: true });
+    assert.deepEqual(canEditSale({ ...base, personId: 'ngozi', byOwner: true, now: new Date(2026, 11, 9) }), { ok: true, needsOwner: false });
     assert.equal(canEditSale({ ...base, byOwner: true, sale: { ...sale, voided: true } }).ok, false);
   });
 });
@@ -45,7 +49,7 @@ describe('fixing a sale', () => {
     const after = { lines: [line('indomie', 2), line('coke', 1, 350)], payments: payAllWith(naira(950), 'cash') };
     assert.deepEqual(describeSaleEdit(before, after), [
       { kind: 'qty', itemId: 'indomie', from: 3, to: 2 },
-      { kind: 'payment', from: before.payments, to: after.payments },
+      // Still all cash: only the total changed, so no separate payment line.
       { kind: 'total', from: naira(1_250), to: naira(950) },
     ]);
     assert.deepEqual(stockBack(before.lines, after.lines), { indomie: 1 });

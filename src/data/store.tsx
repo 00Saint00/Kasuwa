@@ -55,6 +55,7 @@ import type {
   StaffCount,
   StaffCountList,
   StockCheckDraft,
+  SaleChangeRequest,
 } from "./types";
 
 /** Where the shop is kept on the phone. */
@@ -80,7 +81,7 @@ type ShopStore = {
     payments: Payment[],
     customerId?: string,
   ) => Sale;
-  voidSale: (saleId: string, reason: string) => void;
+  voidSale: (saleId: string, reason: string, byId: string) => void;
   /** Fix a recorded sale. Stock moves by the difference; the old version is kept for the owner. */
   editSale: (
     saleId: string,
@@ -98,6 +99,8 @@ type ShopStore = {
   ) => void;
   /** The owner says no to a void request: the sale stays as it is. */
   declineVoidRequest: (saleId: string) => void;
+  requestSaleChange: (saleId: string, change: Omit<SaleChangeRequest, 'at'>) => void;
+  answerSaleChange: (saleId: string, approve: boolean, ownerId: string) => void;
   /** End of day: covers today's sales not yet handed over. Those sales lock for the salesperson. */
   sendHandover: (
     staffId: string,
@@ -220,6 +223,36 @@ type NewProduct = {
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
+
+/**
+ * Make a fix to a sale: new lines and payments, the old ones kept in its history, and stock moved by the
+ * difference. Anything the fix rules refuse is ignored (the screens only offer Save when it passes).
+ */
+function applySaleEdit(d: ShopData, saleId: string, change: SaleChangeRequest, approvedById?: string): ShopData {
+  const { lines, payments, byId, reason, customerId } = change;
+  const sale = d.sales.find((s) => s.id === saleId);
+  if (!sale || sale.voided) return d;
+  if (needsCustomer(payments) && !customerId) return d;
+  if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
+  const back = stockBack(sale.lines, lines);
+  const edit = { at: new Date(), byId, reason, before: { lines: sale.lines, payments: sale.payments }, approvedById };
+  return {
+    ...d,
+    sales: d.sales.map((s) =>
+      s.id === saleId
+        ? {
+            ...s,
+            lines,
+            payments,
+            customerId: needsCustomer(payments) ? customerId : undefined,
+            synced: false,
+            edits: [...(s.edits ?? []), edit],
+          }
+        : s,
+    ),
+    items: d.items.map((i) => (back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i)),
+  };
+}
 
 export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<ShopData>(() =>
@@ -344,14 +377,14 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     [cart, data.items],
   );
 
-  const voidSale = useCallback((saleId: string, reason: string) => {
+  const voidSale = useCallback((saleId: string, reason: string, byId: string) => {
     setData((d) => {
       const sale = d.sales.find((s) => s.id === saleId);
       if (!sale || sale.voided) return d;
       return {
         ...d,
         sales: d.sales.map((s) =>
-          s.id === saleId ? { ...s, voided: true, voidReason: reason } : s,
+          s.id === saleId ? { ...s, voided: true, voidReason: reason, voidedById: byId, voidedAt: new Date() } : s,
         ),
         // Voiding puts the pieces back on the shelf.
         items: d.items.map((i) => {
@@ -373,41 +406,28 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       reason: SaleEditReason,
       customerId?: string,
     ) => {
-      setData((d) => {
-        const sale = d.sales.find((s) => s.id === saleId);
-        if (!sale || sale.voided) return d;
-        if (needsCustomer(payments) && !customerId) return d;
-        // The screen only offers Save when the fix passes; refuse anything else quietly.
-        if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
-        const back = stockBack(sale.lines, lines);
-        const edit = {
-          at: new Date(),
-          byId,
-          reason,
-          before: { lines: sale.lines, payments: sale.payments },
-        };
-        return {
-          ...d,
-          sales: d.sales.map((s) =>
-            s.id === saleId
-              ? {
-                  ...s,
-                  lines,
-                  payments,
-                  customerId: needsCustomer(payments) ? customerId : undefined,
-                  synced: false,
-                  edits: [...(s.edits ?? []), edit],
-                }
-              : s,
-          ),
-          items: d.items.map((i) =>
-            back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i,
-          ),
-        };
-      });
+      setData((d) => applySaleEdit(d, saleId, { at: new Date(), byId, reason, lines, payments, customerId }));
     },
     [],
   );
+
+  /** After their end of day, a salesperson's fix waits for the owner instead of changing the sale. */
+  const requestSaleChange = useCallback((saleId: string, change: Omit<SaleChangeRequest, 'at'>) => {
+    setData((d) => ({
+      ...d,
+      sales: d.sales.map((s) => (s.id === saleId && !s.voided ? { ...s, changeRequest: { ...change, at: new Date() } } : s)),
+    }));
+  }, []);
+
+  /** The owner approves the change (it is made, with both names kept) or keeps the sale as it was. */
+  const answerSaleChange = useCallback((saleId: string, approve: boolean, ownerId: string) => {
+    setData((d) => {
+      const request = d.sales.find((s) => s.id === saleId)?.changeRequest;
+      if (!request) return d;
+      const cleared = { ...d, sales: d.sales.map((s) => (s.id === saleId ? { ...s, changeRequest: undefined } : s)) };
+      return approve ? applySaleEdit(cleared, saleId, request, ownerId) : cleared;
+    });
+  }, []);
 
   const requestVoid = useCallback(
     (saleId: string, byId: string, reason: VoidRequestReason) => {
@@ -955,6 +975,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       editSale,
       requestVoid,
       declineVoidRequest,
+      requestSaleChange,
+      answerSaleChange,
       sendHandover,
       decideHandover,
       addStock,
@@ -990,6 +1012,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       editSale,
       requestVoid,
       declineVoidRequest,
+      requestSaleChange,
+      answerSaleChange,
       sendHandover,
       decideHandover,
       addStock,

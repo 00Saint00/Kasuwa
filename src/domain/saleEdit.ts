@@ -15,9 +15,18 @@ export type VoidRequestReason = (typeof VOID_REQUEST_REASONS)[number];
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-export type EditPermission = { ok: true } | { ok: false; why: 'voided' | 'not-yours' | 'not-today' | 'handover-sent' };
+/** How long after a sale staff can still ask the owner to change or cancel it. */
+export const ASK_OWNER_DAYS = 7;
 
-/** Owners can fix any sale that isn't voided. Staff only their own, today, before their handover goes. */
+export type EditPermission =
+  /** `needsOwner`: the change is sent to the owner, and counts only when they approve it. */
+  | { ok: true; needsOwner: boolean }
+  | { ok: false; why: 'voided' | 'not-yours' | 'too-old' };
+
+/**
+ * Owners can change any sale that isn't voided. Staff change their own sale themselves (fix it or cancel it) until
+ * they send that day's end of day. After that, or on a later day, for up to a week, they can only ask the owner.
+ */
 export function canEditSale(input: {
   sale: { at: Date; staffId: string; voided: boolean };
   personId: string;
@@ -27,11 +36,11 @@ export function canEditSale(input: {
 }): EditPermission {
   const { sale, personId, byOwner, now, handoverSent } = input;
   if (sale.voided) return { ok: false, why: 'voided' };
-  if (byOwner) return { ok: true };
+  if (byOwner) return { ok: true, needsOwner: false };
   if (sale.staffId !== personId) return { ok: false, why: 'not-yours' };
-  if (!sameDay(sale.at, now)) return { ok: false, why: 'not-today' };
-  if (handoverSent) return { ok: false, why: 'handover-sent' };
-  return { ok: true };
+  if (sameDay(sale.at, now) && !handoverSent) return { ok: true, needsOwner: false };
+  if (now.getTime() - sale.at.getTime() > ASK_OWNER_DAYS * 24 * 60 * 60 * 1000) return { ok: false, why: 'too-old' };
+  return { ok: true, needsOwner: true };
 }
 
 export type SaleChange =
@@ -59,7 +68,10 @@ export function describeSaleEdit(
     if (a.qty !== b.qty) changes.push({ kind: 'qty', itemId: b.itemId, from: b.qty, to: a.qty });
     if (a.unitPrice !== b.unitPrice) changes.push({ kind: 'price', itemId: b.itemId, from: b.unitPrice, to: a.unitPrice });
   }
-  if (!samePayments(before.payments, after.payments))
+  // Paid all in one way, still the same way: only the amount followed the total, which is shown below.
+  const sameSingleMethod =
+    before.payments.length === 1 && after.payments.length === 1 && before.payments[0].method === after.payments[0].method;
+  if (!sameSingleMethod && !samePayments(before.payments, after.payments))
     changes.push({ kind: 'payment', from: [...before.payments], to: [...after.payments] });
   const from = saleTotal(before.lines);
   const to = saleTotal(after.lines);

@@ -93,12 +93,17 @@ export type Sale = {
   payments: Payment[];
   voided: boolean;
   voidReason?: string;
+  /** Who cancelled it, and when. */
+  voidedById?: string;
+  voidedAt?: Date;
   /** False while it's only on this phone. */
   synced: boolean;
   /** Every fix after the sale was recorded, oldest first, each keeping what it was before. The owner sees them all. */
   edits?: SaleEditRecord[];
   /** A salesperson asked the owner to void this sale. Only the owner can void. */
   voidRequest?: { at: Date; byId: string; reason: VoidRequestReason };
+  /** A salesperson asked to change this sale after their end of day. It counts only when the owner approves. */
+  changeRequest?: SaleChangeRequest;
   /** Who owes the Pay later part. Required when any payment is Pay later. */
   customerId?: string;
 };
@@ -183,6 +188,17 @@ export type SaleEditRecord = {
   byId: string;
   reason: SaleEditReason;
   before: { lines: SaleLineRecord[]; payments: Payment[] };
+  /** Set when a salesperson asked for this change and the owner approved it. */
+  approvedById?: string;
+};
+
+export type SaleChangeRequest = {
+  at: Date;
+  byId: string;
+  reason: SaleEditReason;
+  lines: SaleLineRecord[];
+  payments: Payment[];
+  customerId?: string;
 };
 
 export const EXPENSE_CATEGORIES = [

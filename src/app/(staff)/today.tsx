@@ -110,6 +110,8 @@ export default function TodayScreen() {
           <Button label="Count stock" variant="link" icon="clipboard" onPress={() => router.push('/stock-check/choose')} />
         ) : null}
 
+        <Button label="Help" variant="link" icon="info" onPress={() => router.push('/help')} />
+
         <Card title="Try the app shell">
           <Button label="Switch to owner view" variant="secondary" icon="home" onPress={() => setRole('owner')} />
           <DemoLink />

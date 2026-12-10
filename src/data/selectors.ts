@@ -184,8 +184,31 @@ export function frequentItems(data: ShopData, now: Date): Item[] {
 export const wasEdited = (sale: Sale) => (sale.edits?.length ?? 0) > 0;
 
 /** Sales a salesperson has asked the owner to void, newest first. */
-export const voidRequests = (data: ShopData) =>
-  data.sales.filter((s) => s.voidRequest && !s.voided).sort((a, b) => b.voidRequest!.at.getTime() - a.voidRequest!.at.getTime());
+export type StaffSaleChange = { sale: Sale; kind: 'fixed' | 'cancelled'; byId: string; at: Date };
+
+/**
+ * Sales staff fixed or cancelled themselves since `from` (before their end of day), newest first, so the owner
+ * is told without going to look. Changes the owner approved are left out: she made those herself.
+ */
+export function staffSaleChanges(data: ShopData, from: Date): StaffSaleChange[] {
+  const isOwner = (id: string) => data.people.find((p) => p.id === id)?.role === 'owner';
+  const changes: StaffSaleChange[] = [];
+  for (const sale of data.sales) {
+    if (sale.voided && sale.voidedById && sale.voidedAt && sale.voidedAt >= from && !isOwner(sale.voidedById)) {
+      changes.push({ sale, kind: 'cancelled', byId: sale.voidedById, at: sale.voidedAt });
+      continue;
+    }
+    const last = (sale.edits ?? []).filter((e) => e.at >= from && !e.approvedById && !isOwner(e.byId)).at(-1);
+    if (last) changes.push({ sale, kind: 'fixed', byId: last.byId, at: last.at });
+  }
+  return changes.sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+/** Sales a salesperson asked the owner to cancel or change, newest first. */
+export const saleRequests = (data: ShopData) => {
+  const askedAt = (s: Sale) => Math.max(s.voidRequest?.at.getTime() ?? 0, s.changeRequest?.at.getTime() ?? 0);
+  return data.sales.filter((s) => !s.voided && (s.voidRequest || s.changeRequest)).sort((a, b) => askedAt(b) - askedAt(a));
+};
 
 /** One line per change, in plain words: "Chicken 70g: 3 → 2", "Paid Cash → Transfer", "Total ₦1,250 → ₦950". */
 export function saleChangeText(data: ShopData, change: SaleChange): string {

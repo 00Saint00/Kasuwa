@@ -35,8 +35,9 @@ export function SaleRow({
   const flags = [
     hasPriceChange(sale) ? 'price changed' : '',
     wasEdited(sale) ? 'edited' : '',
-    sale.voidRequest && !sale.voided ? 'void asked' : '',
-    sale.voided ? 'voided' : '',
+    sale.voidRequest && !sale.voided ? 'cancel asked' : '',
+    sale.changeRequest && !sale.voided ? 'change asked' : '',
+    sale.voided ? 'cancelled' : '',
   ].filter(Boolean);
   const who = showStaff ? ` · ${personName(data, sale.staffId)}` : '';
 
@@ -57,13 +58,14 @@ export function SaleRow({
         <Text className="font-body text-small text-ink-muted">
           {paymentText(sale)}
           {who}
-          {sale.voided ? ' · Voided' : ''}
+          {sale.voided ? ' · Cancelled' : ''}
         </Text>
         {flags.length && !sale.voided ? (
           <View className="flex-row flex-wrap gap-1.5">
             {hasPriceChange(sale) ? <Flag icon="tag" label="Price changed" tone="amber" /> : null}
             {wasEdited(sale) ? <Flag icon="edit" label="Edited" tone="amber" /> : null}
-            {sale.voidRequest ? <Flag icon="minus-circle" label="Void asked" tone="red" /> : null}
+            {sale.voidRequest ? <Flag icon="minus-circle" label="Cancel asked" tone="red" /> : null}
+            {sale.changeRequest ? <Flag icon="edit" label="Change asked" tone="amber" /> : null}
           </View>
         ) : null}
       </View>

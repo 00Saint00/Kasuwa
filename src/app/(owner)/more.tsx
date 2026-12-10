@@ -74,6 +74,7 @@ export default function MoreScreen() {
         <MenuGroup>
           <MenuRow first icon="settings" label="Shop settings" onPress={() => router.push('/shop-settings')} />
           <MenuRow icon="user-plus" label="Add staff" onPress={() => router.push('/edit-staff')} />
+          <MenuRow icon="info" label="Help" onPress={() => router.push('/help')} />
         </MenuGroup>
 
         <Card title="For testing only">
@@ -81,7 +82,7 @@ export default function MoreScreen() {
             tone="grey"
             icon="info"
             title="These go away when real login is built"
-            message="Your changes are kept only until the app is closed."
+            message="Your changes are kept on this phone."
           />
           <Button
             label={staffMode ? 'Turn staff mode off (4 tabs)' : 'Turn staff mode on (5 tabs)'}

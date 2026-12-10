@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, topSellers, voidRequests, whoOwes } from '@/data/selectors';
+import { type StaffSaleChange, countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, staffSaleChanges, topSellers, saleRequests, whoOwes } from '@/data/selectors';
 import { payLaterAmount, sum } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -25,7 +25,8 @@ export default function HomeScreen() {
   const figures = useMemo(() => homeFigures(data, period, now), [data, period, now]);
   const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
-  const asked = voidRequests(data);
+  const asked = saleRequests(data);
+  const staffChanged = staffSaleChanges(data, periodStart('today', now));
   const handovers = staffMode ? handoversToCheck(data).map((h) => handoverSummary(data, h)) : [];
   const owes = useMemo(() => whoOwes(data), [data]);
   const laterToday = payLaterToday(data, now);
@@ -83,12 +84,25 @@ export default function HomeScreen() {
         </View>
 
         <View className="gap-2">
+          {staffChanged.length ? (
+            <StatusCard
+              tone="amber"
+              icon="edit"
+              title={`Staff changed ${staffChanged.length} ${staffChanged.length === 1 ? 'sale' : 'sales'} today`}
+              message={`${changesByPerson(data, staffChanged)}. Tap to see what changed.`}
+              onPress={() =>
+                staffChanged.length === 1
+                  ? router.push({ pathname: '/sale/[id]', params: { id: staffChanged[0].sale.id } })
+                  : router.push('/sale-changes')
+              }
+            />
+          ) : null}
           {asked.map((s) => (
             <StatusCard
               key={s.id}
-              tone="red"
-              icon="minus-circle"
-              title={`${personName(data, s.voidRequest!.byId)} asked you to void a ${formatKobo(saleTotalOf(s))} sale`}
+              tone={s.voidRequest ? 'red' : 'amber'}
+              icon={s.voidRequest ? 'minus-circle' : 'edit'}
+              title={`${personName(data, (s.voidRequest ?? s.changeRequest)!.byId)} asked you to ${s.voidRequest ? 'cancel' : 'change'} a ${formatKobo(saleTotalOf(s))} sale`}
               message="Tap to look and decide."
               onPress={() => router.push({ pathname: '/sale/[id]', params: { id: s.id } })}
             />
@@ -129,7 +143,7 @@ export default function HomeScreen() {
             <StatusCard
               key={h.id}
               tone={check.status === 'money-missing' ? 'red' : check.status === 'over' ? 'amber' : check.status === 'no-sales' ? 'grey' : 'green'}
-              title={`${personName(data, h.staffId)}: ${handoverLine(check).toLowerCase().replace(/^money matched/, 'money matched')} ${relativeDay(h.at, now).toLowerCase()}`}
+              title={`${personName(data, h.staffId)}: ${handoverLine(check).toLowerCase().replace(/^money matched/, 'money matched')} ${dayWords(relativeDay(h.at, now))}`}
               message={h.decision === 'flagged' ? 'You flagged this. Tap to check.' : 'Tap to check and accept.'}
               onPress={() => router.push({ pathname: '/handover/[id]', params: { id: h.id } })}
             />
@@ -169,3 +183,19 @@ export default function HomeScreen() {
     </SafeAreaView>
   );
 }
+
+/** "Amaka: 1 fixed, 1 cancelled · Tunde: 1 fixed" */
+function changesByPerson(data: Parameters<typeof personName>[0], changes: StaffSaleChange[]): string {
+  const people = [...new Set(changes.map((c) => c.byId))];
+  return people
+    .map((id) => {
+      const mine = changes.filter((c) => c.byId === id);
+      const fixed = mine.filter((c) => c.kind === 'fixed').length;
+      const cancelled = mine.length - fixed;
+      return `${personName(data, id)}: ${[fixed ? `${fixed} fixed` : '', cancelled ? `${cancelled} cancelled` : ''].filter(Boolean).join(', ')}`;
+    })
+    .join(' · ');
+}
+
+/** "yesterday", "today", or "on Tue 8 Dec" inside a sentence. */
+const dayWords = (day: string) => (/^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : `on ${day}`);

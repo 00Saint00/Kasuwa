@@ -1,7 +1,8 @@
 /**
  * Fix a sale: change a quantity, take an item off, change a price or how they paid. Stock moves by the
  * difference. A reason is required and the owner sees what it was before. New items are a new sale;
- * removing everything is a void, which only the owner does.
+ * cancelling the whole sale is done from the sale itself.
+ * After their end of day, a salesperson's fix is sent to the owner and counts only when approved.
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -21,15 +22,14 @@ import { formatTime } from '@/lib/time';
 import { colors } from '@/theme';
 
 const WHY_NOT = {
-  voided: 'This sale was voided.',
+  voided: 'This sale was cancelled.',
   'not-yours': 'You can only fix your own sales.',
-  'not-today': "You can only fix today's sales. Ask the owner.",
-  'handover-sent': 'This sale is in the end of day you sent. Ask the owner to fix it.',
+  'too-old': 'This sale is more than a week old. Ask the owner.',
 } as const;
 
 export default function FixSaleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, editSale } = useShop();
+  const { data, editSale, requestSaleChange } = useShop();
   const { role, personId } = useSession();
   const now = useNow();
   const toast = useToast();
@@ -67,10 +67,17 @@ export default function FixSaleScreen() {
   const setQty = (itemId: string, qty: number) =>
     setLines((ls) => (qty <= 0 ? ls.filter((l) => l.itemId !== itemId) : ls.map((l) => (l.itemId === itemId ? { ...l, qty } : l))));
 
+  const ask = allowed.needsOwner;
   const save = () => {
     if (!canSave || !reason) return;
-    editSale(sale.id, lines, payments, personId, reason, payDraft.customerId ?? undefined);
-    toast.show(byOwner ? 'Sale fixed' : 'Sale fixed. The owner will see the change.');
+    const customerId = payDraft.customerId ?? undefined;
+    if (ask) {
+      requestSaleChange(sale.id, { byId: personId, reason, lines, payments, customerId });
+      toast.show('Sent. The owner will approve it or keep the sale as it was.');
+    } else {
+      editSale(sale.id, lines, payments, personId, reason, customerId);
+      toast.show(byOwner ? 'Sale fixed' : 'Sale fixed. The owner will see the change.');
+    }
     router.back();
   };
 
@@ -88,8 +95,15 @@ export default function FixSaleScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
-        <ScreenHeader title="Fix sale" back aside={formatTime(sale.at)} />
-        {!byOwner ? (
+        <ScreenHeader title={ask ? 'Ask to change sale' : 'Fix sale'} back aside={formatTime(sale.at)} />
+        {ask ? (
+          <StatusCard
+            tone="amber"
+            icon="info"
+            title="The owner approves this change"
+            message="You sent your end of day, so the sale stays as it is until the owner says yes."
+          />
+        ) : !byOwner ? (
           <StatusCard tone="amber" icon="info" title="The owner will see this fix" message="They see what the sale was before and your reason." />
         ) : null}
 
@@ -150,7 +164,7 @@ export default function FixSaleScreen() {
           );
         })}
         <Text className="font-body text-small text-ink-muted">
-          Customer bought something else too? Record it as a new sale. To cancel the whole sale, ask the owner to void it.
+          Customer bought something else too? Record it as a new sale. To cancel the whole sale, go back and tap Cancel sale.
         </Text>
 
         <PaymentPicker total={total} draft={payDraft} onChange={setPayDraft} />
@@ -175,7 +189,7 @@ export default function FixSaleScreen() {
           <NairaText amount={total} size="title" />
         </View>
         {hint ? <Text className="text-center font-body text-small text-ink-muted">{hint}</Text> : null}
-        <Button label="Save fix" icon="check-circle" disabled={!canSave} onPress={save} />
+        <Button label={ask ? 'Send to owner' : 'Save fix'} icon="check-circle" disabled={!canSave} onPress={save} />
       </View>
 
       {pricing ? (
