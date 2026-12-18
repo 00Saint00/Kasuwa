@@ -4,7 +4,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StockBadge } from '@/components/shop/ItemRow';
-import { Button, Card, EmptyState, ScreenHeader, StatTile, StatusCard, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, ScreenHeader, StatTile, StatusCard } from '@/components/ui';
 import { differenceReasonLabel } from '@/data/labels';
 import { findItem, itemTitle, levelOf, personName, piecesSold } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
@@ -18,7 +18,6 @@ export default function ProductScreen() {
   const { data, startStockCheck } = useShop();
   const { role } = useSession();
   const now = useNow();
-  const toast = useToast();
   const item = findItem(data, id);
   const history = data.priceChanges.filter((p) => p.itemId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
 
@@ -70,7 +69,7 @@ export default function ProductScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-3 px-gutter pb-6 pt-3">
-        <ScreenHeader title="Product" back action={{ label: 'Edit', onPress: () => toast.show('Editing products is coming next') }} />
+        <ScreenHeader title="Product" back action={{ label: 'Edit', onPress: () => router.push({ pathname: '/edit-product/[id]', params: { id: item.id } }) }} />
 
         <Card>
           <Text accessibilityRole="header" className="font-display text-heading text-ink">
@@ -144,7 +143,7 @@ export default function ProductScreen() {
         />
         <View className="flex-row gap-3">
           <Button label="Add stock" fullWidth={false} onPress={() => router.push({ pathname: '/add-stock/[id]', params: { id: item.id } })} />
-          <Button label="Edit prices" variant="secondary" fullWidth={false} onPress={() => toast.show('Edit prices is coming next')} />
+          <Button label="Edit prices" variant="secondary" fullWidth={false} onPress={() => router.push({ pathname: '/edit-product/[id]', params: { id: item.id, part: 'prices' } })} />
         </View>
       </ScrollView>
     </SafeAreaView>

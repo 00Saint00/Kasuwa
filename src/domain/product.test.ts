@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { checkNewProduct, guessFamily, suggestFamily, variantNameFor } from './product.ts';
+import { checkNewProduct, checkProductEdit, guessFamily, suggestFamily, variantNameFor } from './product.ts';
 
 const families = [
   { id: 'indomie', name: 'Indomie' },
@@ -68,5 +68,38 @@ describe('adding a new product (screen 13)', () => {
     // "Chicken" in two families is no help.
     const two = [...items, { id: 'x', familyId: 'golden-penny', name: 'Chicken Spice' }];
     assert.deepEqual(suggestFamily('Chicken Wings', families, two), { kind: 'new', name: 'Chicken' });
+  });
+});
+
+describe('editing a product', () => {
+  const shop = {
+    families: [
+      { id: 'f1', name: 'Indomie' },
+      { id: 'f2', name: 'Peak' },
+    ],
+    items: [
+      { id: 'a', familyId: 'f1', name: 'Chicken 70g' },
+      { id: 'b', familyId: 'f1', name: 'Onion 70g' },
+    ],
+  };
+
+  test('keeping its own name is fine', () => {
+    assert.equal(checkProductEdit('a', { name: 'Chicken 70g', familyId: 'f1', piecesPerPack: 40 }, shop).ok, true);
+  });
+
+  test('taking the name of another product in the family is stopped', () => {
+    const check = checkProductEdit('a', { name: 'onion 70g', familyId: 'f1', piecesPerPack: 40 }, shop);
+    assert.equal(check.problem, 'already-in-stock');
+    assert.equal(check.duplicateOf, 'b');
+  });
+
+  test('the family typed in front is taken off, and a blank name or 0 pieces is stopped', () => {
+    assert.equal(checkProductEdit('a', { name: 'Indomie Chicken 120g', familyId: 'f1', piecesPerPack: 40 }, shop).variantName, 'Chicken 120g');
+    assert.equal(checkProductEdit('a', { name: '  ', familyId: 'f1', piecesPerPack: 40 }, shop).problem, 'no-name');
+    assert.equal(checkProductEdit('a', { name: 'Chicken 70g', familyId: 'f1', piecesPerPack: 0 }, shop).problem, 'pieces');
+  });
+
+  test('the same name in another family is allowed', () => {
+    assert.equal(checkProductEdit('a', { name: 'Onion 70g', familyId: 'f2', piecesPerPack: 40 }, shop).ok, true);
   });
 });

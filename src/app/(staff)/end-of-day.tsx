@@ -199,7 +199,7 @@ export default function EndOfDayScreen() {
               ) : null}
               {summary.collectedPayments.length ? (
                 <Row
-                  label="Collected for earlier Pay later"
+                  label="Paid by customers who owed"
                   amount={summary.collectedPayments.reduce(
                     (t, p) => t + p.amount,
                     0,

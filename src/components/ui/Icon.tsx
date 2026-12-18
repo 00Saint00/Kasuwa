@@ -26,6 +26,8 @@ const MAP = {
   'arrow-right': ['feather', 'arrow-right'],
   'arrow-left': ['feather', 'arrow-left'],
   'chevron-right': ['feather', 'chevron-right'],
+  'chevron-left': ['feather', 'chevron-left'],
+  calendar: ['feather', 'calendar'],
   cart: ['feather', 'shopping-cart'],
   bell: ['feather', 'bell'],
   lock: ['feather', 'lock'],

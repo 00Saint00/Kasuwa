@@ -148,6 +148,8 @@ type ShopStore = {
   }) => DebtPayment;
   /** A new product with no stock yet. Prices and quantity come next, on Add stock. Returns the new item. */
   addProduct: (input: NewProduct) => Item;
+  /** Change a product's details or prices. A new selling price goes into its price history. */
+  updateItem: (itemId: string, changes: ItemChanges, byId: string) => void;
   /** The stock check in progress, if any. */
   stockCheckDraft: StockCheckDraft | null;
   startStockCheck: (itemIds: string[]) => void;
@@ -164,6 +166,8 @@ type ShopStore = {
   /** Deactivate: they can't get in any more, but their sales and handovers stay in the records. */
   setStaffActive: (id: string, active: boolean) => void;
   updateShop: (settings: ShopSettings) => void;
+  /** The owner has looked at her notifications: the bell stops counting them as new. */
+  markAlertsSeen: () => void;
   /** What each salesperson is counting right now (their chosen or requested list). */
   staffCountLists: Record<string, StaffCountList>;
   startStaffCount: (personId: string, itemIds: string[], requestId?: string) => void;
@@ -220,6 +224,13 @@ type NewProduct = {
   packWord: PackWord;
   piecesPerPack: number;
   lowStockLevel: number;
+};
+
+export type ItemChanges = Partial<
+  Pick<Item, 'name' | 'familyId' | 'packWord' | 'piecesPerPack' | 'lowStockLevel' | 'sellingPrice' | 'avgCost'>
+> & {
+  /** Why the selling price changed, kept with the price history. */
+  why?: string;
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
@@ -621,6 +632,28 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const updateItem = useCallback((itemId: string, changes: ItemChanges, byId: string) => {
+    const at = new Date();
+    const { why, ...fields } = changes;
+    setData((d) => {
+      const item = d.items.find((i) => i.id === itemId);
+      if (!item) return d;
+      // A corrected buying price is also what Add stock offers next time.
+      const next: Item = { ...item, ...fields, ...(fields.avgCost !== undefined ? { lastCost: fields.avgCost } : {}) };
+      const priceChanged = next.sellingPrice !== item.sellingPrice;
+      return {
+        ...d,
+        items: d.items.map((i) => (i.id === itemId ? next : i)),
+        priceChanges: priceChanged
+          ? [
+              ...d.priceChanges,
+              { id: `price-${itemId}-${at.getTime()}`, itemId, at, byId, from: item.sellingPrice, to: next.sellingPrice, why: why?.trim() || undefined },
+            ]
+          : d.priceChanges,
+      };
+    });
+  }, []);
+
   const addProduct = useCallback((input: NewProduct): Item => {
     const stamp = Date.now();
     const typed = input.newFamily?.trim();
@@ -770,6 +803,10 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         p.id === id && p.role !== "owner" ? { ...p, active } : p,
       ),
     }));
+  }, []);
+
+  const markAlertsSeen = useCallback(() => {
+    setData((d) => ({ ...d, alertsSeenAt: new Date() }));
   }, []);
 
   const updateShop = useCallback((settings: ShopSettings) => {
@@ -984,6 +1021,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       addCustomer,
       receivePayment,
       addProduct,
+      updateItem,
       stockCheckDraft,
       startStockCheck,
       setStockCount,
@@ -992,6 +1030,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       saveStaff,
       setStaffActive,
       updateShop,
+      markAlertsSeen,
       staffCountLists,
       startStaffCount,
       endStaffCount,
@@ -1021,6 +1060,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       addCustomer,
       receivePayment,
       addProduct,
+      updateItem,
       stockCheckDraft,
       startStockCheck,
       setStockCount,
@@ -1029,6 +1069,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       saveStaff,
       setStaffActive,
       updateShop,
+      markAlertsSeen,
       staffCountLists,
       startStaffCount,
       endStaffCount,

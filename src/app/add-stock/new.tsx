@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FamilyRow } from '@/components/shop/FamilyRow';
 import { BottomSheet, Button, ChipGroup, Icon, QuantityStepper, ScreenHeader, SearchField, StatusCard, TextField } from '@/components/ui';
 import { PACK_WORD_OPTIONS } from '@/data/labels';
 import { findItem, itemTitle } from '@/data/selectors';
@@ -241,33 +242,3 @@ export default function NewProductScreen() {
 }
 
 type FamilyChoice = { kind: 'auto' } | { kind: 'existing'; id: string } | { kind: 'new'; name: string } | { kind: 'none' };
-
-function FamilyRow({
-  label,
-  aside,
-  selected,
-  icon,
-  onPress,
-}: {
-  label: string;
-  aside?: string;
-  selected?: boolean;
-  icon?: 'plus';
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected: !!selected }}
-      accessibilityLabel={aside ? `${label}, ${aside}` : label}
-      onPress={onPress}
-      className={`min-h-tap flex-row items-center gap-2 rounded-card border px-card ${
-        selected ? 'border-green bg-green-tint' : 'border-paper-line bg-paper-card'
-      } active:bg-paper-sunk`}>
-      {icon ? <Icon name={icon} size={18} color={colors.green.ink} /> : null}
-      <Text className={`flex-1 font-body-semibold text-body ${icon ? 'text-green-ink' : 'text-ink'}`}>{label}</Text>
-      {aside ? <Text className="font-body text-small text-ink-muted">{aside}</Text> : null}
-      {selected ? <Icon name="check" size={18} color={colors.green.ink} /> : null}
-    </Pressable>
-  );
-}

@@ -4,15 +4,18 @@
  */
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BestAndSlow } from "@/components/shop/BestAndSlow";
+import { DayCalendar, dayKey } from "@/components/shop/DayCalendar";
 import { SaleRow } from "@/components/shop/SaleRow";
 import {
+  BottomSheet,
   Button,
   ChipGroup,
   EmptyState,
+  Icon,
   NairaText,
   PeriodTabs,
 } from "@/components/ui";
@@ -25,7 +28,8 @@ import {
 } from "@/data/selectors";
 import { useNow, useShop } from "@/data/store";
 import { sum } from "@/domain";
-import { formatDate, periodStart, type Period } from "@/lib/time";
+import { formatDate, formatDay, isSameDay, periodStart, type Period } from "@/lib/time";
+import { colors } from "@/theme";
 
 const PERIODS = [
   { value: "today", label: "Today" },
@@ -52,17 +56,32 @@ export default function SalesScreen() {
   const [period, setPeriod] = useState<Exclude<Period, "quarter">>("today");
   const [show, setShow] = useState<Show>("all");
   const [view, setView] = useState<SalesView>("log");
+  /** A day picked on the calendar. While set, the log shows only that day. */
+  const [day, setDay] = useState<Date | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const switchView = (next: SalesView) => {
     // A single day says little about best and slow sellers, so that view opens on the week.
     if (next === "best" && period === "today") setPeriod("week");
+    if (next === "best") setDay(null);
     setView(next);
   };
 
   const inPeriod = useMemo(
-    () => salesBetween(data, periodStart(period, now)),
-    [data, period, now],
+    () =>
+      day
+        ? salesBetween(data, day, new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1))
+        : salesBetween(data, periodStart(period, now)),
+    [data, period, now, day],
   );
+  const daysWithSales = useMemo(
+    () => new Set(data.sales.filter((s) => !s.voided).map((s) => dayKey(s.at))),
+    [data],
+  );
+  const pickPeriod = (p: Exclude<Period, "quarter">) => {
+    setDay(null);
+    setPeriod(p);
+  };
   const listed = inPeriod
     .filter(
       (s) =>
@@ -94,12 +113,40 @@ export default function SalesScreen() {
           value={view}
           onChange={switchView}
         />
-        <ChipGroup
-          label="Show sales for"
-          options={PERIODS}
-          value={period}
-          onChange={setPeriod}
-        />
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            {day ? (
+              <View className="min-h-tap flex-row items-center gap-2 self-start rounded-full border-2 border-green bg-green-tint pl-4">
+                <Text className="font-label text-label text-green-ink">
+                  {isSameDay(day, now) ? "Today" : formatDay(day)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Stop showing one day"
+                  onPress={() => setDay(null)}
+                  className="h-tap w-tap items-center justify-center">
+                  <Icon name="x" size={18} color={colors.green.ink} />
+                </Pressable>
+              </View>
+            ) : (
+              <ChipGroup
+                label="Show sales for"
+                options={PERIODS}
+                value={period}
+                onChange={pickPeriod}
+              />
+            )}
+          </View>
+          {view === "log" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Pick a day on the calendar"
+              onPress={() => setCalendarOpen(true)}
+              className="h-tap w-tap items-center justify-center rounded-sm border border-paper-line bg-paper-card active:bg-paper-sunk">
+              <Icon name="calendar" size={22} color={colors.ink.DEFAULT} />
+            </Pressable>
+          ) : null}
+        </View>
 
         {view === "best" ? (
           <BestAndSlow data={data} period={period} now={now} />
@@ -127,14 +174,16 @@ export default function SalesScreen() {
                     ? "No price changes"
                     : show === "edited"
                       ? "No sales fixed"
-                      : "No sales yet"
+                      : day && !isSameDay(day, now) ? "No sales that day" : "No sales yet"
                 }
                 message={
                   show === "price-changed"
                     ? "Every sale in this period was at your prices."
                     : show === "edited"
                       ? "No sale in this period was changed after it was recorded."
-                      : "Tap Record sale after each customer. Every sale is saved, even without data."
+                      : day
+                        ? "Nothing was sold on this day. Pick another day on the calendar."
+                        : "Tap Record sale after each customer. Every sale is saved, even without data."
                 }
               />
             ) : (
@@ -146,7 +195,7 @@ export default function SalesScreen() {
                     sale={s}
                     now={now}
                     first={i === 0}
-                    showDay={period !== "today"}
+                    showDay={!day && period !== "today"}
                   />
                 ))}
               </View>
@@ -160,6 +209,23 @@ export default function SalesScreen() {
           onPress={() => router.push("/record-sale/find")}
         />
       </ScrollView>
+
+      <BottomSheet
+        visible={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+        title="Pick a day"
+      >
+        <DayCalendar
+          selected={day}
+          now={now}
+          marked={daysWithSales}
+          onPick={(d) => {
+            setDay(d);
+            setShow("all");
+            setCalendarOpen(false);
+          }}
+        />
+      </BottomSheet>
     </SafeAreaView>
   );
 }

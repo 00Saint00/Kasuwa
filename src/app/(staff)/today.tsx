@@ -104,7 +104,7 @@ export default function TodayScreen() {
           />
         ) : null}
 
-        <Button label="Customer paying for Pay later" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
+        <Button label="Customers who owe" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
         <Button label="End of day" variant="secondary" icon="end-of-day" onPress={() => router.navigate('/end-of-day')} />
         {!countList ? (
           <Button label="Count stock" variant="link" icon="clipboard" onPress={() => router.push('/stock-check/choose')} />

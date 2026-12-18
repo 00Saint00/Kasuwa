@@ -277,4 +277,6 @@ export type ShopData = {
   stockChecks: StockCheckRecord[];
   staffCounts: StaffCount[];
   countRequests: CountRequest[];
+  /** When the owner last looked at her notifications: anything newer shows as new on the bell. */
+  alertsSeenAt?: Date;
 };

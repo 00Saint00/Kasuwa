@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard, useToast } from '@/components/ui';
-import { type StaffSaleChange, countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, levelOf, payLaterToday, personName, saleTotalOf, staffSaleChanges, topSellers, saleRequests, whoOwes } from '@/data/selectors';
+import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard } from '@/components/ui';
+import { type StaffSaleChange, countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, newAlertCount, levelOf, payLaterToday, personName, saleTotalOf, staffSaleChanges, topSellers, saleRequests, whoOwes } from '@/data/selectors';
 import { payLaterAmount, sum } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
@@ -16,17 +16,18 @@ import { colors } from '@/theme';
 const PERIOD_WORDS: Record<Period, string> = { today: 'today', week: 'this week', month: 'this month', quarter: 'this quarter' };
 
 export default function HomeScreen() {
-  const { data } = useShop();
+  const { data, markAlertsSeen } = useShop();
   const { staffMode, personName: me } = useSession();
   const now = useNow();
-  const toast = useToast();
   const [period, setPeriod] = useState<Period>('today');
 
   const figures = useMemo(() => homeFigures(data, period, now), [data, period, now]);
   const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
   const asked = saleRequests(data);
-  const staffChanged = staffSaleChanges(data, periodStart('today', now));
+  // Changes the owner has already seen (via Seen or the notifications list) drop off Home.
+  const staffChanged = staffSaleChanges(data, periodStart('today', now)).filter((c) => !data.alertsSeenAt || c.at > data.alertsSeenAt);
+  const newAlerts = staffMode ? newAlertCount(data, now) : 0;
   const handovers = staffMode ? handoversToCheck(data).map((h) => handoverSummary(data, h)) : [];
   const owes = useMemo(() => whoOwes(data), [data]);
   const laterToday = payLaterToday(data, now);
@@ -47,10 +48,15 @@ export default function HomeScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            onPress={() => toast.show('Notifications are coming next')}
+            accessibilityLabel={newAlerts ? `Notifications, ${newAlerts} new` : 'Notifications'}
+            onPress={() => router.push('/notifications')}
             className="h-tap w-tap items-center justify-center rounded-sm border border-paper-line bg-paper-card active:bg-paper-sunk">
             <Icon name="bell" size={22} color={colors.ink.DEFAULT} />
+            {newAlerts ? (
+              <View className="absolute -right-1 -top-1 min-w-5 items-center rounded-full bg-red px-1">
+                <Text className="font-label text-small text-white">{newAlerts > 9 ? '9+' : newAlerts}</Text>
+              </View>
+            ) : null}
           </Pressable>
         </View>
 
@@ -96,6 +102,9 @@ export default function HomeScreen() {
                   : router.push('/sale-changes')
               }
             />
+          ) : null}
+          {staffChanged.length ? (
+            <Button label="Seen, clear this" variant="link" icon="check" fullWidth={false} onPress={markAlertsSeen} />
           ) : null}
           {asked.map((s) => (
             <StatusCard

@@ -141,6 +141,30 @@ export function checkNewProduct(
   return result();
 }
 
+export type ProductEditCheck = {
+  ok: boolean;
+  problem?: 'no-name' | 'pieces' | 'already-in-stock';
+  /** The name to save, with the family taken off the front. */
+  variantName: string;
+  /** The other product it would become a twin of. */
+  duplicateOf?: string;
+};
+
+/** Changing a product's name, family or pack: the same rules as adding one, without counting itself as a twin. */
+export function checkProductEdit(
+  itemId: string,
+  input: { name: string; familyId: string; piecesPerPack: number },
+  existing: { families: readonly { id: string; name: string }[]; items: readonly { id: string; familyId: string; name: string }[] },
+): ProductEditCheck {
+  const familyName = existing.families.find((f) => f.id === input.familyId)?.name;
+  const variantName = variantNameFor(input.name, familyName);
+  if (normaliseName(input.name) === '') return { ok: false, problem: 'no-name', variantName };
+  if (!Number.isInteger(input.piecesPerPack) || input.piecesPerPack < 1) return { ok: false, problem: 'pieces', variantName };
+  const dupe = existing.items.find((i) => i.id !== itemId && i.familyId === input.familyId && sameName(i.name, variantName));
+  if (dupe) return { ok: false, problem: 'already-in-stock', variantName, duplicateOf: dupe.id };
+  return { ok: true, variantName };
+}
+
 /** Products already in stock that look like what is being typed: shown under the name so people don't add twins. */
 export function similarProducts<T extends { name: string }>(query: string, items: readonly T[], titleOf: (x: T) => string): T[] {
   return matchNames(query, items, titleOf, 3);

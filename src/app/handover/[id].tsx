@@ -115,7 +115,7 @@ export default function HandoverScreen() {
           ) : null}
           {check.collected ? (
             <Row
-              label="Collected for earlier Pay later sales"
+              label="Paid by customers who owed"
               amount={check.collected}
             />
           ) : null}

@@ -568,3 +568,80 @@ export function whoOwes(data: ShopData) {
 /** Pay later given today (money made today that nobody has handed over yet). */
 export const payLaterToday = (data: ShopData, now: Date) =>
   keptSales(salesBetween(data, startOfDay(now))).filter((s) => payLaterAmount(s.payments) > 0);
+
+/* ---------- Notifications ---------- */
+
+export type FeedKind = 'handover' | 'cancel-asked' | 'change-asked' | 'sale-fixed' | 'sale-cancelled' | 'count';
+
+export type FeedEntry = {
+  id: string;
+  kind: FeedKind;
+  at: Date;
+  byId: string;
+  /** Still waiting for the owner to do something. */
+  open: boolean;
+  /** One plain line under the title: "₦2,000 short of the sales", "₦600 sale". */
+  detail: string;
+  /** The handover or sale it opens; counts open the review screen. */
+  targetId?: string;
+};
+
+/**
+ * What staff did that the owner should know about since `from`, newest first: end of day sent, sales fixed or
+ * cancelled, requests, and stock counts. Things still waiting for her are marked open, whenever they happened.
+ */
+export function ownerFeed(data: ShopData, from: Date): FeedEntry[] {
+  const feed: FeedEntry[] = [];
+  for (const h of data.handovers) {
+    const open = h.decision !== 'accepted';
+    if (h.at < from && !open) continue;
+    feed.push({ id: `h-${h.id}`, kind: 'handover', at: h.at, byId: h.staffId, open, detail: handoverLine(handoverSummary(data, h).check), targetId: h.id });
+  }
+  for (const s of saleRequests(data)) {
+    const ask = (s.voidRequest ?? s.changeRequest)!;
+    feed.push({
+      id: `r-${s.id}`,
+      kind: s.voidRequest ? 'cancel-asked' : 'change-asked',
+      at: ask.at,
+      byId: ask.byId,
+      open: true,
+      detail: `${formatKobo(saleTotalOf(s))} sale`,
+      targetId: s.id,
+    });
+  }
+  for (const c of staffSaleChanges(data, from)) {
+    feed.push({
+      id: `c-${c.sale.id}-${c.at.getTime()}`,
+      kind: c.kind === 'fixed' ? 'sale-fixed' : 'sale-cancelled',
+      at: c.at,
+      byId: c.byId,
+      open: false,
+      detail: `${formatKobo(saleTotalOf(c.sale))} sale`,
+      targetId: c.sale.id,
+    });
+  }
+  // Counts: one entry per person per day.
+  const groups = new Map<string, StaffCount[]>();
+  for (const c of data.staffCounts) {
+    const waiting = c.status === 'waiting';
+    if (c.at < from && !waiting) continue;
+    const key = `${c.byId}|${startOfDay(c.at).getTime()}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  for (const [key, counts] of groups) {
+    const waiting = counts.filter((c) => c.status === 'waiting').length;
+    feed.push({
+      id: `n-${key}`,
+      kind: 'count',
+      at: new Date(Math.max(...counts.map((c) => c.at.getTime()))),
+      byId: counts[0].byId,
+      open: waiting > 0,
+      detail: `${counts.length} ${counts.length === 1 ? 'item' : 'items'}${waiting ? `, ${waiting} waiting for you` : ', all checked'}`,
+    });
+  }
+  return feed.sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+/** How many notifications are new since the owner last looked, for the dot on the bell. */
+export const newAlertCount = (data: ShopData, now: Date) =>
+  ownerFeed(data, daysAgo(now, 7)).filter((e) => !data.alertsSeenAt || e.at > data.alertsSeenAt).length;

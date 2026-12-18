@@ -2,11 +2,13 @@
  * Screen 28 — Monthly summary: the owner's month on one page. Profit first, then money made, shop expenses,
  * money spent on stock and what the shelf is worth; the top and slow items; each salesperson's handovers
  * (never ranked by sales); discounts given; and the prices the owner changed, with why.
- * Share sends a short text version (for WhatsApp); sharing it as a picture comes later.
+ * Share sends a picture of the main figures (for WhatsApp), or a short text version. Staff are left out of both.
  */
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, Share, Text, View } from 'react-native';
+import * as Sharing from 'expo-sharing';
+import { useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, ChipGroup, Icon, type IconName, NairaText, ScreenHeader, StatTile, StatusCard, useToast } from '@/components/ui';
@@ -28,6 +30,8 @@ export default function MonthlySummaryScreen() {
   const now = useNow();
   const toast = useToast();
   const [which, setWhich] = useState<Which>('this');
+  /** The picture that gets shared: drawn off screen at a fixed width so it looks the same on every phone. */
+  const picture = useRef<React.ComponentRef<typeof View>>(null);
 
   if (role !== 'owner') {
     return (
@@ -48,11 +52,23 @@ export default function MonthlySummaryScreen() {
     { value: 'last', label: MONTHS[lastMonth.getMonth()] },
   ] as const;
 
-  const share = async () => {
+  const shareAsText = async () => {
     try {
       await Share.share({ message: shareText(data, monthName, m) });
     } catch {
       toast.show("Sharing doesn't work on this device");
+    }
+  };
+
+  const share = async () => {
+    // Web browsers can't share a picture this way, so they get the text.
+    if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) return shareAsText();
+    try {
+      const uri = await captureRef(picture as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: `${data.shop.name} · ${monthName}` });
+    } catch {
+      toast.show("Couldn't make the picture. Sending it as text instead.");
+      await shareAsText();
     }
   };
 
@@ -197,11 +213,20 @@ export default function MonthlySummaryScreen() {
           )}
         </Card>
 
-        <Button label="Share summary" icon="share" onPress={share} />
+        <Button label="Share as picture" icon="share" onPress={share} />
+        <Button label="Share as text instead" variant="link" onPress={shareAsText} />
         <Text className="text-center font-body text-small text-ink-muted">
-          Shares the main figures as a message. Staff names and handovers are left out.
+          Shares the main figures, for WhatsApp. Staff names and handovers are left out.
         </Text>
       </ScrollView>
+
+      {Platform.OS !== 'web' ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View ref={picture} collapsable={false} style={{ width: 360 }}>
+            <SharePicture data={data} monthName={monthName} m={m} />
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -215,6 +240,54 @@ function ItemLine({ name, detail, amount, onPress }: { name: string; detail: str
       </View>
       <NairaText amount={amount} size="label" />
     </Pressable>
+  );
+}
+
+/** The picture for WhatsApp: shop and month, profit, the four main figures and the top items. */
+function SharePicture({ data, monthName, m }: { data: ShopData; monthName: string; m: MonthlySummary }) {
+  const line = (label: string, amount: number) => (
+    <View key={label} className="flex-row items-baseline justify-between border-t border-paper-line py-2">
+      <Text className="font-body text-body text-ink">{label}</Text>
+      <NairaText amount={amount} size="label" />
+    </View>
+  );
+  return (
+    <View className="gap-3 bg-paper p-5">
+      <View className="gap-1 rounded-card bg-green p-card">
+        <Text className="font-body-semibold text-small text-white">
+          {data.shop.name} · {monthName}
+          {m.current ? ' (so far)' : ''}
+        </Text>
+        <Text className="font-label text-label text-white">{m.profit < 0 ? 'Loss' : 'Profit'}</Text>
+        <NairaText amount={Math.abs(m.profit)} size="display" tone="white" />
+      </View>
+      <View className="rounded-card border border-paper-line bg-paper-card px-card">
+        <View className="py-2">
+          <Text className="font-label text-label text-ink-muted">This month</Text>
+        </View>
+        {line('Money made', m.moneyMade)}
+        {line('Shop expenses', m.shopExpenses)}
+        {m.stockMissing ? line('Stock missing', m.stockMissing) : null}
+        {line('Money spent on stock', m.moneySpent)}
+        {line('Stock on shelf is worth', m.stockWorth)}
+      </View>
+      {m.top.length ? (
+        <View className="rounded-card border border-paper-line bg-paper-card px-card">
+          <View className="py-2">
+            <Text className="font-label text-label text-ink-muted">Top items</Text>
+          </View>
+          {m.top.map((t) => (
+            <View key={t.item.id} className="flex-row items-baseline justify-between gap-2 border-t border-paper-line py-2">
+              <Text className="flex-1 font-body text-body text-ink">
+                {itemTitle(data, t.item)} · {t.qty} sold
+              </Text>
+              <NairaText amount={t.value} size="label" />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Text className="text-center font-body text-small text-ink-muted">Made with Kasuwa</Text>
+    </View>
   );
 }
 
