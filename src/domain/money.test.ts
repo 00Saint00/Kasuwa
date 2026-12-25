@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { floorToStep, naira, sum, toNaira } from './money.ts';
+import { naira, sum, toNaira } from './money.ts';
 
 describe('money in kobo', () => {
   test('naira to kobo and back', () => {
@@ -16,9 +16,5 @@ describe('money in kobo', () => {
   test('sum adds exactly', () => {
     assert.equal(sum([naira(0.1), naira(0.2)]), naira(0.3));
     assert.equal(sum([]), 0);
-  });
-
-  test('round down to a tidy step', () => {
-    assert.equal(floorToStep(36_521, naira(10)), naira(360));
   });
 });

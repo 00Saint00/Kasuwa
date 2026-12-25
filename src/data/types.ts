@@ -10,6 +10,7 @@ import type {
   Payment,
   PriceChangeReason,
   SaleEditReason,
+  StockState,
   VoidRequestReason,
 } from "@/domain";
 
@@ -43,11 +44,12 @@ export type Item = {
   /** What a pack is called in this shop: carton, crate, pack, bag. */
   packWord: string;
   piecesPerPack: number;
-  /** Pieces on the shelf according to the records. Can go below 0 if sold offline before stock was added. */
+  /**
+   * Pieces on the shelf, average and last buying price. WORKED OUT from the history (deliveries, sales, counts,
+   * cost fixes) every time the shop changes, never set by hand: see src/data/stock.ts.
+   */
   pieces: number;
-  /** Weighted average buying price per piece. */
   avgCost: Kobo;
-  /** Buying price per piece of the most recent batch. */
   lastCost: Kobo;
   sellingPrice: Kobo;
   lowStockLevel: number;
@@ -62,6 +64,15 @@ export type Batch = {
   totalCost: Kobo;
   at: Date;
   byId: string;
+};
+
+/** The owner corrected an item's buying price by hand (Edit product). Holds until the next delivery. */
+export type CostFix = {
+  id: string;
+  itemId: string;
+  at: Date;
+  byId: string;
+  cost: Kobo;
 };
 
 /** Price history: every change to an item's selling price, and why (e.g. the buying price went up). */
@@ -277,6 +288,14 @@ export type ShopData = {
   stockChecks: StockCheckRecord[];
   staffCounts: StaffCount[];
   countRequests: CountRequest[];
+  costFixes?: CostFix[];
+  /** Stock from before the history began (sample shop, older saves). Real new shops have none. */
+  opening?: Record<string, StockState>;
+  /**
+   * Staff phones only: pieces left on each product as Supabase worked them out (staff can't read deliveries),
+   * and when. Their own sales after that are taken off on the phone. Never sent.
+   */
+  serverStock?: { at: Date; pieces: Record<string, number> };
   /** When the owner last looked at her notifications: anything newer shows as new on the bell. */
   alertsSeenAt?: Date;
 };

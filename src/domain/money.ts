@@ -14,5 +14,3 @@ export const sum = (values: readonly Kobo[]): Kobo => values.reduce((a, b) => a 
 /** Round a kobo value that came out of a division back to a whole kobo. */
 export const roundKobo = (value: number): Kobo => Math.round(value);
 
-/** Round DOWN to a tidy price step, e.g. ₦365.21 → ₦360 with a ₦10 step. */
-export const floorToStep = (value: Kobo, step: Kobo): Kobo => Math.floor(value / step) * step;

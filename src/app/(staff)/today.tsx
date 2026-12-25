@@ -9,6 +9,7 @@ import { Button, Card, EmptyState, NairaText, StatusCard } from '@/components/ui
 import { keptSales, myCountsToday, openCountRequests, salesBetween, saleTotalOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { sum } from '@/domain';
+import { useAccount } from '@/lib/account';
 import { useSession } from '@/lib/session';
 import { startOfDay } from '@/lib/time';
 
@@ -16,7 +17,8 @@ const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 
 export default function TodayScreen() {
   const { data, staffCountLists, startStaffCount } = useShop();
-  const { personId, personName, setRole } = useSession();
+  const { personId, personName, setRole, demo } = useSession();
+  const { signOut } = useAccount();
   const now = useNow();
 
   const today = salesBetween(data, startOfDay(now))
@@ -112,10 +114,17 @@ export default function TodayScreen() {
 
         <Button label="Help" variant="link" icon="info" onPress={() => router.push('/help')} />
 
-        <Card title="Try the app shell">
-          <Button label="Switch to owner view" variant="secondary" icon="home" onPress={() => setRole('owner')} />
-          <DemoLink />
-        </Card>
+        {demo ? (
+          <Card title="Demo shop">
+            <Button label="Switch to owner view" variant="secondary" icon="home" onPress={() => setRole('owner')} />
+            <DemoLink />
+          </Card>
+        ) : (
+          <View>
+            <Button label="Sign out" variant="link" icon="arrow-left" onPress={signOut} />
+            <Button label="Delete my account" variant="link" onPress={() => router.push('/delete-account')} />
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

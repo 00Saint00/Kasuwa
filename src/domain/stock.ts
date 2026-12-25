@@ -1,7 +1,7 @@
 /**
  * Stock is always counted in PIECES. Cartons/packs are only a way of entering and showing it.
  */
-import { floorToStep, naira, roundKobo, sum, type Kobo } from './money.ts';
+import { roundKobo, sum, type Kobo } from './money.ts';
 
 /* ---------- Cartons and pieces ---------- */
 
@@ -59,25 +59,17 @@ export type BuyingPriceChange =
   | { kind: 'same' }
   | { kind: 'cheaper'; from: Kobo; to: Kobo }
   /** "You paid more this time": ₦230 → ₦280 a piece. */
-  | { kind: 'paid-more'; from: Kobo; to: Kobo; marginNow: Kobo; suggestedPrice: Kobo };
+  | { kind: 'paid-more'; from: Kobo; to: Kobo; marginNow: Kobo };
 
 /**
- * Compares this batch's piece cost with the last one, and when it went up suggests a new selling price
- * that keeps the same mark-up, rounded DOWN to a tidy step (default ₦10) so it's a price people say.
- * ₦230 → ₦280 selling at ₦300: 300 × 280/230 = ₦365.21 → suggest ₦360.
+ * Compares this batch's piece cost with the last one, so the owner sees it went up or down.
+ * Kasuwa never suggests a selling price: the owner sets it.
  */
-export function compareBuyingPrice(input: {
-  lastCost: Kobo;
-  newCost: Kobo;
-  sellingPrice: Kobo;
-  step?: Kobo;
-}): BuyingPriceChange {
-  const { lastCost, newCost, sellingPrice, step = naira(10) } = input;
+export function compareBuyingPrice(input: { lastCost: Kobo; newCost: Kobo; sellingPrice: Kobo }): BuyingPriceChange {
+  const { lastCost, newCost, sellingPrice } = input;
   if (newCost === lastCost || lastCost <= 0) return { kind: 'same' };
   if (newCost < lastCost) return { kind: 'cheaper', from: lastCost, to: newCost };
-  const keepMarkup = (sellingPrice * newCost) / lastCost;
-  const suggested = Math.max(floorToStep(keepMarkup, step), newCost);
-  return { kind: 'paid-more', from: lastCost, to: newCost, marginNow: sellingPrice - newCost, suggestedPrice: suggested };
+  return { kind: 'paid-more', from: lastCost, to: newCost, marginNow: sellingPrice - newCost };
 }
 
 /** "Selling at ₦300 is below the ₦320 cost. You would lose ₦20 on every piece." */

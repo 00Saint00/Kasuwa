@@ -17,7 +17,6 @@ import {
   checkStaff,
   isCountLocked,
   normalisePhone,
-  piecesAfterAccepting,
   needsCustomer,
   normaliseName,
   OTHER_FAMILY,
@@ -25,9 +24,7 @@ import {
   type DifferenceReason,
   type MoneyInMethod,
   type PackWord,
-  weightedAverageCost,
   saleTotal,
-  stockBack,
   type Kobo,
   type Payment,
   type PriceChangeReason,
@@ -38,7 +35,9 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { loadText, saveText } from "./persist";
-import { createSampleShop } from "./sample";
+import { withOpening, withStock } from "./stock";
+import type { SyncWho } from "./sync";
+import { useShopSync, type SyncStatus } from "./useShopSync";
 import type {
   CartLine,
   Customer,
@@ -59,13 +58,14 @@ import type {
 } from "./types";
 
 /** Where the shop is kept on the phone. */
-const SAVE_KEY = "kasuwa.shop";
 
 /** Where a product goes when no family is chosen. */
 const OTHER_FAMILY_ID = "family-other";
 
 type ShopStore = {
   data: ShopData;
+  /** Sending and fetching with Supabase. 'off' in the demo. */
+  syncStatus: SyncStatus;
   cart: CartLine[];
   addToCart: (itemId: string) => void;
   setCartQty: (itemId: string, qty: number) => void;
@@ -245,7 +245,6 @@ function applySaleEdit(d: ShopData, saleId: string, change: SaleChangeRequest, a
   if (!sale || sale.voided) return d;
   if (needsCustomer(payments) && !customerId) return d;
   if (!checkSaleEdit(sale, { lines, payments }, reason).ok) return d;
-  const back = stockBack(sale.lines, lines);
   const edit = { at: new Date(), byId, reason, before: { lines: sale.lines, payments: sale.payments }, approvedById };
   return {
     ...d,
@@ -261,14 +260,29 @@ function applySaleEdit(d: ShopData, saleId: string, change: SaleChangeRequest, a
           }
         : s,
     ),
-    items: d.items.map((i) => (back[i.id] ? { ...i, pieces: i.pieces + back[i.id] } : i)),
   };
 }
 
-export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<ShopData>(() =>
-    createSampleShop(new Date()),
-  );
+/**
+ * `saveKey` is where this shop is kept on the phone (one per account, and one for the demo).
+ * `fresh` makes the shop when nothing is saved yet: the sample shop for the demo, an empty one for a new account.
+ * Give the provider `key={saveKey}` so switching account starts clean.
+ */
+export function ShopStoreProvider({
+  children,
+  saveKey,
+  fresh,
+  sync,
+}: {
+  children: React.ReactNode;
+  saveKey: string;
+  fresh: () => ShopData;
+  /** Who this phone is in a real shop; leave out for the demo, which never syncs. */
+  sync?: SyncWho;
+}) {
+  // `raw` is what is saved and synced; `data` adds each item's stock, worked out from the history.
+  const [raw, setData] = useState<ShopData>(() => withOpening(fresh()));
+  const data = useMemo(() => withStock(raw), [raw]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [stockCheckDraft, setStockCheckDraft] =
     useState<StockCheckDraft | null>(null);
@@ -279,25 +293,29 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
   // Keep the shop on the phone: load it once on opening, then save shortly after every change.
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem(SAVE_KEY)
+    AsyncStorage.getItem(saveKey)
       .then((text) => {
-        const saved = loadText(text, createSampleShop(new Date()));
+        const saved = loadText(text, fresh());
         if (saved) {
-          setData(saved.data);
+          setData(withOpening(saved.data));
           setStockCheckDraft(saved.stockCheckDraft);
           setStaffCountLists(saved.staffCountLists);
         }
       })
       .catch(() => {})
       .finally(() => setLoaded(true));
+    // Loads once: a different shop remounts the provider (key={saveKey}).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(() => {
-      AsyncStorage.setItem(SAVE_KEY, saveText({ data, stockCheckDraft, staffCountLists })).catch(() => {});
+      AsyncStorage.setItem(saveKey, saveText({ data: raw, stockCheckDraft, staffCountLists })).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [loaded, data, stockCheckDraft, staffCountLists]);
+  }, [loaded, saveKey, raw, stockCheckDraft, staffCountLists]);
+
+  const syncStatus = useShopSync({ who: sync, saveKey, loaded, raw, setData });
 
   const addToCart = useCallback(
     (itemId: string) => {
@@ -372,16 +390,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         customerId: needsCustomer(payments) ? customerId : undefined,
       };
 
-      setData((d) => ({
-        ...d,
-        sales: [...d.sales, sale],
-        items: d.items.map((i) => {
-          const sold = sale.lines
-            .filter((l) => l.itemId === i.id)
-            .reduce((t, l) => t + l.qty, 0);
-          return sold ? { ...i, pieces: i.pieces - sold } : i;
-        }),
-      }));
+      setData((d) => ({ ...d, sales: [...d.sales, sale] }));
       setCart([]);
       return sale;
     },
@@ -397,13 +406,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
         sales: d.sales.map((s) =>
           s.id === saleId ? { ...s, voided: true, voidReason: reason, voidedById: byId, voidedAt: new Date() } : s,
         ),
-        // Voiding puts the pieces back on the shelf.
-        items: d.items.map((i) => {
-          const back = sale.lines
-            .filter((l) => l.itemId === i.id)
-            .reduce((t, l) => t + l.qty, 0);
-          return back ? { ...i, pieces: i.pieces + back } : i;
-        }),
+        // A cancelled sale no longer counts, so its pieces are back on the shelf.
       };
     });
   }, []);
@@ -542,16 +545,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
           ],
           items: d.items.map((i) =>
             i.id === item.id
-              ? {
-                  ...i,
-                  pieces: i.pieces + input.pieces,
-                  avgCost: weightedAverageCost(i, {
-                    pieces: input.pieces,
-                    totalCost: input.totalCost,
-                  }),
-                  lastCost: Math.round(input.totalCost / input.pieces),
-                  sellingPrice: input.sellingPrice,
-                }
+              ? { ...i, sellingPrice: input.sellingPrice }
               : i,
           ),
           priceChanges: priceChanged
@@ -634,16 +628,21 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateItem = useCallback((itemId: string, changes: ItemChanges, byId: string) => {
     const at = new Date();
-    const { why, ...fields } = changes;
+    const { why, avgCost, ...fields } = changes;
     setData((d) => {
       const item = d.items.find((i) => i.id === itemId);
       if (!item) return d;
-      // A corrected buying price is also what Add stock offers next time.
-      const next: Item = { ...item, ...fields, ...(fields.avgCost !== undefined ? { lastCost: fields.avgCost } : {}) };
+      const next: Item = { ...item, ...fields };
       const priceChanged = next.sellingPrice !== item.sellingPrice;
+      // A corrected buying price is kept as a record, so every phone works out the same cost.
+      const costNow = withStock(d).items.find((i) => i.id === itemId)?.avgCost;
+      const costFixed = avgCost !== undefined && avgCost !== costNow;
       return {
         ...d,
         items: d.items.map((i) => (i.id === itemId ? next : i)),
+        costFixes: costFixed
+          ? [...(d.costFixes ?? []), { id: `cost-${itemId}-${at.getTime()}`, itemId, at, byId, cost: avgCost }]
+          : d.costFixes,
         priceChanges: priceChanged
           ? [
               ...d.priceChanges,
@@ -725,7 +724,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       const at = new Date();
       const counted = (id: string) =>
         draft.itemIds.includes(id) && draft.counts[id] !== undefined;
-      setData((d) => {
+      setData((saved) => {
+        const d = withStock(saved);
         const recordedThen = (i: Item) => draft.recorded[i.id] ?? i.pieces;
         const rows = d.items
           .filter((i) => counted(i.id))
@@ -744,18 +744,7 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
             ...d.stockChecks,
             { id: `check-${at.getTime()}`, at, byId, rows },
           ],
-          // Stock moves by the difference found, so sales made since the count stay counted.
-          items: d.items.map((i) =>
-            counted(i.id)
-              ? {
-                  ...i,
-                  pieces: piecesAfterAccepting(i.pieces, {
-                    counted: draft.counts[i.id],
-                    recorded: recordedThen(i),
-                  }),
-                }
-              : i,
-          ),
+          // Stock moves by the difference found (counted − recorded), so sales made since the count stay counted.
         };
       });
       setStockCheckDraft(null);
@@ -924,7 +913,8 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       byId: string;
     }) => {
       const at = new Date();
-      setData((d) => {
+      setData((saved) => {
+        const d = withStock(saved);
         const item = d.items.find((i) => i.id === input.itemId);
         const waiting = d.staffCounts.filter(
           (c) => c.itemId === input.itemId && c.status === "waiting",
@@ -985,14 +975,6 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
               ],
             },
           ],
-          items:
-            input.decision === "accept" && differs
-              ? d.items.map((i) =>
-                  i.id === input.itemId
-                    ? { ...i, pieces: piecesAfterAccepting(i.pieces, chosen) }
-                    : i,
-                )
-              : d.items,
         };
       });
     },
@@ -1038,8 +1020,10 @@ export function ShopStoreProvider({ children }: { children: React.ReactNode }) {
       requestCount,
       closeCountRequest,
       decideCounts,
+      syncStatus,
     }),
     [
+      syncStatus,
       data,
       cart,
       addToCart,

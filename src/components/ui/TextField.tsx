@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { formatKobo } from '@/lib/naira';
 import { colors } from '@/theme';
@@ -18,10 +18,12 @@ type FieldProps = Omit<TextInputProps, 'style'> & {
   suffix?: string;
   /** "lg" for the big amount fields (Add expense, Change price). */
   size?: 'md' | 'lg';
+  /** A button at the right inside the field, e.g. the eye on a password. */
+  action?: React.ReactNode;
 };
 
 /** Labelled text field. 56dp tall, 2dp green border when focused, red with an icon on error. */
-export function TextField({ label, helper, error, prefix, suffix, size = 'md', onFocus, onBlur, ...input }: FieldProps) {
+export function TextField({ label, helper, error, prefix, suffix, size = 'md', action, onFocus, onBlur, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
 
   const border = error ? 'border-2 border-red' : focused ? 'border-2 border-green' : 'border border-paper-line';
@@ -35,7 +37,7 @@ export function TextField({ label, helper, error, prefix, suffix, size = 'md', o
         <TextInput
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}
-          placeholderTextColor={colors.ink.muted}
+          placeholderTextColor={colors.ink.disabled}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -48,6 +50,7 @@ export function TextField({ label, helper, error, prefix, suffix, size = 'md', o
           {...input}
         />
         {suffix ? <Text className="font-body text-small text-ink-muted">{suffix}</Text> : null}
+        {action}
       </View>
       {error ? (
         <View accessibilityLiveRegion="polite" className="flex-row items-start gap-1.5">
@@ -80,6 +83,31 @@ export function NairaInput({ value, onChange, ...rest }: NairaInputProps) {
         const digits = t.replace(/[^0-9]/g, '').slice(0, 10);
         onChange(digits === '' ? null : parseInt(digits, 10) * 100);
       }}
+    />
+  );
+}
+
+type PasswordFieldProps = Omit<FieldProps, 'secureTextEntry' | 'action'>;
+
+/** Password field with an eye button: tap to see what you typed, tap again to hide it. Hidden to start with. */
+export function PasswordField(props: PasswordFieldProps) {
+  const [shown, setShown] = useState(false);
+  return (
+    <TextField
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...props}
+      secureTextEntry={!shown}
+      action={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+          onPress={() => setShown((s) => !s)}
+          hitSlop={8}
+          className="-mr-2 h-tap w-tap items-center justify-center rounded-sm active:bg-paper-sunk">
+          <Icon name={shown ? 'eye-off' : 'eye'} size={22} color={colors.ink.muted} />
+        </Pressable>
+      }
     />
   );
 }

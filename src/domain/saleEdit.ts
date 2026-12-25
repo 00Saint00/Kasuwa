@@ -79,17 +79,6 @@ export function describeSaleEdit(
   return changes;
 }
 
-/** Pieces that go back on the shelf for each item (negative would mean more taken off). */
-export function stockBack(before: readonly SaleLine[], after: readonly SaleLine[]): Record<string, number> {
-  const back: Record<string, number> = {};
-  for (const b of before) {
-    const a = after.find((l) => l.itemId === b.itemId);
-    const diff = b.qty - (a?.qty ?? 0);
-    if (diff !== 0) back[b.itemId] = diff;
-  }
-  return back;
-}
-
 export type SaleEditCheck = {
   ok: boolean;
   changes: SaleChange[];

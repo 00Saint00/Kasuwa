@@ -84,26 +84,19 @@ describe('buying price', () => {
     assert.equal(weightedAverageCost({ pieces: -2, avgCost: naira(230) }, { pieces: 40, totalCost: naira(11_200) }), naira(280));
   });
 
-  test('"You paid more this time": ₦230 → ₦280 selling at ₦300 suggests ₦360 (screen 12)', () => {
+  test('"You paid more this time": ₦230 → ₦280 selling at ₦300 (screen 12)', () => {
     const r = compareBuyingPrice({ lastCost: naira(230), newCost: naira(280), sellingPrice: naira(300) });
     assert.deepEqual(r, {
       kind: 'paid-more',
       from: naira(230),
       to: naira(280),
-      marginNow: naira(20), // "At ₦300 you now make only ₦20 a piece"
-      suggestedPrice: naira(360),
+      marginNow: naira(20), // "At ₦300 you make ₦20 a piece"
     });
   });
 
-  test('cheaper or unchanged buying price makes no suggestion', () => {
+  test('cheaper or unchanged buying price', () => {
     assert.equal(compareBuyingPrice({ lastCost: naira(280), newCost: naira(230), sellingPrice: naira(300) }).kind, 'cheaper');
     assert.equal(compareBuyingPrice({ lastCost: naira(230), newCost: naira(230), sellingPrice: naira(300) }).kind, 'same');
-  });
-
-  test('suggestion never goes below the new buying price', () => {
-    const r = compareBuyingPrice({ lastCost: naira(100), newCost: naira(105), sellingPrice: naira(100) });
-    assert.equal(r.kind, 'paid-more');
-    if (r.kind === 'paid-more') assert.ok(r.suggestedPrice >= naira(105));
   });
 
   test('selling at ₦300 below ₦320 cost loses ₦20 a piece (screen 12b)', () => {

@@ -132,8 +132,16 @@ export default function HomeScreen() {
               message={low.slice(0, 2).map((i) => itemTitle(data, i)).join(', ') + (low.length > 2 ? ` and ${low.length - 2} more` : '')}
               onPress={() => router.navigate({ pathname: '/stock', params: { filter: 'low' } })}
             />
+          ) : data.items.length === 0 ? (
+            <StatusCard
+              tone="grey"
+              icon="stock"
+              title="No products yet"
+              message="Add your first products so Kasuwa can count your stock and sales."
+              onPress={() => router.push('/add-stock/new')}
+            />
           ) : (
-            <StatusCard tone="green" title="All stock above your warning level" />
+            <StatusCard tone="green" title="Nothing is running low" message="Every product has more left than the number you asked to be warned at." />
           )}
           {owes.owing.length ? (
             <StatusCard

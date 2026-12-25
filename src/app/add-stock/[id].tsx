@@ -1,6 +1,6 @@
 /**
  * Screens 12 / 12a / 12b — Add stock: how many cartons (or loose pieces), what you paid, and your selling price.
- * If you paid more per piece than last time, Kasuwa offers a new selling price that keeps your mark-up.
+ * If you paid more or less per piece than last time, it says so. Kasuwa never suggests a selling price.
  * Selling below what you paid shows a warning, but the owner decides.
  */
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,7 +10,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ItemIcon } from '@/components/shop/ItemRow';
 import {
-  BottomSheet,
   Button,
   Card,
   ChipGroup,
@@ -44,8 +43,6 @@ export default function AddStockScreen() {
   const [count, setCount] = useState(1);
   const [costEach, setCostEach] = useState<Kobo | null>(item && item.lastCost > 0 ? item.lastCost * (perPack > 1 ? perPack : 1) : null);
   const [selling, setSelling] = useState<Kobo | null>(item && item.sellingPrice > 0 ? item.sellingPrice : null);
-  const [asking, setAsking] = useState(false);
-  const [askedAlready, setAskedAlready] = useState(false);
 
   if (!item) {
     return (
@@ -82,10 +79,6 @@ export default function AddStockScreen() {
 
   const onSave = () => {
     if (!ready || selling === null) return;
-    if (compare.kind === 'paid-more' && selling === item.sellingPrice && !askedAlready) {
-      setAsking(true);
-      return;
-    }
     save(selling, selling !== item.sellingPrice && item.sellingPrice > 0 ? `Changed when adding stock (cost ${formatKobo(costPiece)} a piece)` : undefined);
   };
 
@@ -164,40 +157,6 @@ export default function AddStockScreen() {
         <Button label={`Save ${pieces} ${pieces === 1 ? 'piece' : 'pieces'}`} icon="check-circle" disabled={!ready} onPress={onSave} />
       </ScrollView>
 
-      {compare.kind === 'paid-more' ? (
-        <BottomSheet visible={asking} onClose={() => setAsking(false)} title="You paid more this time">
-          <Text className="font-label text-label text-amber-ink">
-            {formatKobo(compare.from)} → {formatKobo(compare.to)} a piece now
-          </Text>
-          <Text className="font-body text-body text-ink-muted">
-            At {formatKobo(item.sellingPrice)} you now make only {formatKobo(Math.max(compare.marginNow, 0))} a piece.
-          </Text>
-          <Text className="font-label text-label text-ink">Change selling price to {formatKobo(compare.suggestedPrice)}?</Text>
-          <Button
-            label={`Yes, change to ${formatKobo(compare.suggestedPrice)}`}
-            onPress={() => {
-              setAsking(false);
-              save(compare.suggestedPrice, `Cost went up (${formatKobo(compare.from)} → ${formatKobo(compare.to)})`);
-            }}
-          />
-          <Button
-            label="Choose my own price"
-            variant="secondary"
-            onPress={() => {
-              setAsking(false);
-              setAskedAlready(true);
-            }}
-          />
-          <Button
-            label={`Keep ${formatKobo(item.sellingPrice)}`}
-            variant="link"
-            onPress={() => {
-              setAsking(false);
-              save(item.sellingPrice);
-            }}
-          />
-        </BottomSheet>
-      ) : null}
     </SafeAreaView>
   );
 }

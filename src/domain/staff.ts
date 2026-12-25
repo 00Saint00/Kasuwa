@@ -66,7 +66,7 @@ export function checkPin(pin: string, again: string): PinProblem | null {
 }
 
 export function isEasyPin(pin: string): boolean {
-  if (/^(\d)\1{3}$/.test(pin)) return true;
+  if (/^(\d)\1+$/.test(pin)) return true;
   const d = [...pin].map(Number);
   const steps = d.slice(1).map((x, i) => x - d[i]);
   return steps.every((s) => s === 1) || steps.every((s) => s === -1);

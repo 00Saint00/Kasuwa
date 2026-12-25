@@ -21,6 +21,7 @@ import {
   TextField,
   useToast,
 } from '@/components/ui';
+import { JoinCodeCard } from '@/components/shop/JoinCodeCard';
 import { useShop } from '@/data/store';
 import { checkPin, checkStaff, formatPhone, type PinProblem } from '@/domain';
 import { useSession } from '@/lib/session';
@@ -182,6 +183,8 @@ export default function EditStaffScreen() {
           onChange={setCanSeeMoney}
           disabled={role !== 'manager'}
         />
+
+        {person?.active ? <JoinCodeCard personId={person.id} firstName={person.name.split(' ')[0]} /> : null}
       </ScrollView>
 
       <View className="gap-1 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">

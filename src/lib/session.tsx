@@ -1,41 +1,59 @@
 /**
- * TEMPORARY session state — in memory only, so the app shell can be tried in both views.
- * Replaced by Supabase auth (owner phone OTP, staff PIN / own phone) in a later step.
+ * Who is using the app right now: owner or salesperson, and which person in the shop's records.
+ *
+ * A real account takes its role and person from Supabase (see account.tsx). The demo shop keeps the old
+ * testing switch between Ngozi (owner) and Amaka (salesperson).
+ * Staff mode is on once the shop has any active staff; the demo can force it on or off for testing.
  */
 import { createContext, useContext, useMemo, useState } from 'react';
+
+import { useShop } from '@/data/store';
+import { useAccount } from '@/lib/account';
 
 export type Role = 'owner' | 'salesperson';
 
 type Session = {
   role: Role;
-  /** Staff mode switches on when the owner adds her first staff member. Off = owner-only mode (4 tabs). */
+  /** On when the shop has staff (5 tabs). Off = owner-only mode (4 tabs). */
   staffMode: boolean;
   shopName: string;
   /** Who is using the phone — matches a person in the shop data. */
   personId: string;
   personName: string;
+  /** True for the sample shop with no account. */
+  demo: boolean;
+  /** Demo only: switch between the owner and salesperson views. */
   setRole: (role: Role) => void;
+  /** Demo only: force staff mode on or off. */
   setStaffMode: (on: boolean) => void;
 };
 
 const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRole] = useState<Role>('owner');
-  const [staffMode, setStaffMode] = useState(true);
+  const account = useAccount();
+  const { data } = useShop();
+  const demo = account.status === 'demo';
+  const [demoRole, setDemoRole] = useState<Role>('owner');
+  const [forcedStaffMode, setForcedStaffMode] = useState<boolean | null>(null);
 
-  const value = useMemo<Session>(
-    () => ({
+  const value = useMemo<Session>(() => {
+    const membership = account.status === 'signed-in' ? account.membership : null;
+    const role: Role = membership ? membership.role : demoRole;
+    const personId = membership ? membership.personId : role === 'owner' ? 'ngozi' : 'amaka';
+    const person = data.people.find((p) => p.id === personId);
+    const hasStaff = data.people.some((p) => p.active && p.role !== 'owner');
+    return {
       role,
-      staffMode,
-      shopName: 'Ngozi Stores',
-      personId: role === 'owner' ? 'ngozi' : 'amaka',
-      personName: role === 'owner' ? 'Ngozi' : 'Amaka',
-      setRole,
-      setStaffMode,
-    }),
-    [role, staffMode],
-  );
+      staffMode: demo ? (forcedStaffMode ?? true) : hasStaff,
+      shopName: data.shop.name,
+      personId,
+      personName: (person?.name ?? (account.status === 'signed-in' ? account.name : '')).split(' ')[0] || 'there',
+      demo,
+      setRole: setDemoRole,
+      setStaffMode: setForcedStaffMode,
+    };
+  }, [account, data.people, data.shop.name, demo, demoRole, forcedStaffMode]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

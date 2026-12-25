@@ -11,6 +11,6 @@ export { ScreenHeader } from './ScreenHeader';
 export { SearchField } from './SearchField';
 export { StatTile } from './StatTile';
 export { StatusCard } from './StatusCard';
-export { NairaInput, TextField } from './TextField';
+export { NairaInput, PasswordField, TextField } from './TextField';
 export { ToastProvider, useToast } from './Toast';
 export { MenuGroup, MenuRow, SwitchRow } from './Rows';

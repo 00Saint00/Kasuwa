@@ -10,6 +10,7 @@ import { DemoLink } from '@/components/navigation/PlaceholderScreen';
 import { Button, Card, MenuGroup, MenuRow, StatusCard } from '@/components/ui';
 import { countsToReview, whoOwes } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
+import { useAccount } from '@/lib/account';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { periodStart, relativeDay } from '@/lib/time';
@@ -18,7 +19,8 @@ const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 export default function MoreScreen() {
   const { data, stockCheckDraft } = useShop();
-  const { staffMode, setStaffMode, setRole } = useSession();
+  const { staffMode, setStaffMode, setRole, demo } = useSession();
+  const { signOut } = useAccount();
   const now = useNow();
 
   const monthStart = periodStart('month', now);
@@ -55,13 +57,15 @@ export default function MoreScreen() {
             <Text className="font-label text-label text-ink">{data.shop.ownerName}</Text>
             <Text className="font-body text-small text-ink-muted">Owner · {data.shop.name}</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Switch to the salesperson view"
-            onPress={() => setRole('salesperson')}
-            className="min-h-tap justify-center rounded-sm px-2 active:bg-paper-sunk">
-            <Text className="font-label text-label text-green">Switch</Text>
-          </Pressable>
+          {demo ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch to the salesperson view"
+              onPress={() => setRole('salesperson')}
+              className="min-h-tap justify-center rounded-sm px-2 active:bg-paper-sunk">
+              <Text className="font-label text-label text-green">Switch</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <MenuGroup>
@@ -77,20 +81,28 @@ export default function MoreScreen() {
           <MenuRow icon="info" label="Help" onPress={() => router.push('/help')} />
         </MenuGroup>
 
-        <Card title="For testing only">
-          <StatusCard
-            tone="grey"
-            icon="info"
-            title="These go away when real login is built"
-            message="Your changes are kept on this phone."
-          />
-          <Button
-            label={staffMode ? 'Turn staff mode off (4 tabs)' : 'Turn staff mode on (5 tabs)'}
-            variant="secondary"
-            onPress={() => setStaffMode(!staffMode)}
-          />
-          <DemoLink />
-        </Card>
+        {demo ? (
+          <Card title="Demo shop">
+            <StatusCard
+              tone="grey"
+              icon="info"
+              title="This is a sample shop"
+              message="Try anything: your changes stay on this phone. Start your own shop when you are ready."
+            />
+            <Button
+              label={staffMode ? 'Turn staff mode off (4 tabs)' : 'Turn staff mode on (5 tabs)'}
+              variant="secondary"
+              onPress={() => setStaffMode(!staffMode)}
+            />
+            <DemoLink />
+            <Button label="Leave the demo" variant="secondary" icon="arrow-left" onPress={signOut} />
+          </Card>
+        ) : (
+          <View>
+            <Button label="Sign out" variant="link" icon="arrow-left" onPress={signOut} />
+            <Button label="Delete my account" variant="link" onPress={() => router.push('/delete-account')} />
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

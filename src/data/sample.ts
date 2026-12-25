@@ -298,3 +298,36 @@ export function createSampleShop(now: Date): ShopData {
     countRequests: [],
   };
 }
+
+/**
+ * A brand-new shop on this phone: just the person signed in, ready for the first products.
+ * (Staff phones fill in from the owner's records once syncing is built.)
+ */
+export function createEmptyShop(input: { shopName: string; me: { id: string; name: string; role: 'owner' | 'salesperson'; phone?: string } }): ShopData {
+  const owner = input.me.role === 'owner';
+  return {
+    shop: {
+      name: input.shopName,
+      ownerName: owner ? input.me.name : '',
+      area: '',
+      phone: owner ? input.me.phone : undefined,
+      staffCanChangePrices: true,
+      defaultLowStock: 5,
+      stockCheckReminder: 'weekly',
+    },
+    people: [{ id: input.me.id, name: input.me.name, role: input.me.role, active: true, phone: input.me.phone }],
+    families: [],
+    items: [],
+    batches: [],
+    sales: [],
+    expenses: [],
+    handovers: [],
+    priceChanges: [],
+    customers: [],
+    debtPayments: [],
+    stockChecks: [],
+    staffCounts: [],
+    countRequests: [],
+  };
+}
+

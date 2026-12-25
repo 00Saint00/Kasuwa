@@ -52,7 +52,7 @@ export const GUIDES: Guide[] = [
       'Go to Stock and tap Add stock.',
       'Find the product. If it is new, tap Not in the list? Add new product and give it a name.',
       'Say how many cartons (and loose pieces) came in, and what you paid for each carton.',
-      'Check the selling price per piece, then tap Save. Kasuwa works out your buying price for you.',
+      'Type your selling price for one piece, then tap Save.',
     ],
   },
   {
@@ -126,7 +126,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     q: 'What is "buying price"?',
-    a: 'What one piece cost you. When you buy the same item at a new price, Kasuwa mixes the old and new prices fairly, so your profit stays true.',
+    a: 'What one piece cost you. You type what you paid for a carton, and Kasuwa divides it by the pieces in it, so your profit is right. Your selling price is always yours to set.',
     who: 'owner',
   },
   {

@@ -28,7 +28,7 @@ export function SearchField({ value, onChangeText, placeholder, label, autoFocus
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.ink.muted}
+        placeholderTextColor={colors.ink.disabled}
         accessibilityLabel={label}
         accessibilityRole="search"
         autoFocus={autoFocus}

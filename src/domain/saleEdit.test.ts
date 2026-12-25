@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 
 import { naira } from './money.ts';
 import { payAllWith, type SaleLine } from './sale.ts';
-import { canEditSale, checkSaleEdit, describeSaleEdit, stockBack } from './saleEdit.ts';
+import { canEditSale, checkSaleEdit, describeSaleEdit } from './saleEdit.ts';
 
 const now = new Date(2026, 11, 1, 15, 0);
 const line = (itemId: string, qty: number, price = 300): SaleLine => ({
@@ -52,7 +52,6 @@ describe('fixing a sale', () => {
       // Still all cash: only the total changed, so no separate payment line.
       { kind: 'total', from: naira(1_250), to: naira(950) },
     ]);
-    assert.deepEqual(stockBack(before.lines, after.lines), { indomie: 1 });
     assert.equal(checkSaleEdit(before, after, 'wrong-quantity').ok, true);
   });
 
@@ -60,7 +59,6 @@ describe('fixing a sale', () => {
     const after = { lines: [line('indomie', 3)], payments: payAllWith(naira(900), 'transfer') };
     const changes = describeSaleEdit(before, after);
     assert.deepEqual(changes[0], { kind: 'removed', itemId: 'coke', qty: 1 });
-    assert.deepEqual(stockBack(before.lines, after.lines), { coke: 1 });
   });
 
   test('only the payment method changed: no stock moves, total stays', () => {
@@ -69,7 +67,6 @@ describe('fixing a sale', () => {
       describeSaleEdit(before, after).map((c) => c.kind),
       ['payment'],
     );
-    assert.deepEqual(stockBack(before.lines, after.lines), {});
   });
 
   test('payments must add up to the new total', () => {

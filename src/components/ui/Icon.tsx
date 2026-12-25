@@ -21,6 +21,8 @@ const MAP = {
   list: ['feather', 'list'],
   grid: ['feather', 'grid'],
   search: ['feather', 'search'],
+  eye: ['feather', 'eye'],
+  'eye-off': ['feather', 'eye-off'],
   x: ['feather', 'x'],
   minus: ['feather', 'minus'],
   'arrow-right': ['feather', 'arrow-right'],

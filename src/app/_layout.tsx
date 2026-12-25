@@ -11,11 +11,13 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '@/components/ui';
+import { createEmptyShop, createSampleShop } from '@/data/sample';
 import { ShopStoreProvider } from '@/data/store';
+import { AccountProvider, useAccount } from '@/lib/account';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -40,28 +42,70 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <SessionProvider>
-        <ShopStoreProvider>
-          <ToastProvider>
-            <StatusBar style="dark" />
-            <RootStack />
-          </ToastProvider>
-        </ShopStoreProvider>
-      </SessionProvider>
+      <AccountProvider>
+        <ShopForAccount>
+          <SessionProvider>
+            <ToastProvider>
+              <StatusBar style="dark" />
+              <RootStack />
+            </ToastProvider>
+          </SessionProvider>
+        </ShopForAccount>
+      </AccountProvider>
     </SafeAreaProvider>
   );
 }
 
-/** Owners and salespeople get completely separate tab groups — staff never load an owner screen. */
+/**
+ * Each account keeps its own shop on the phone; the demo keeps the sample shop. Nothing shows until we know
+ * who is signed in, so a signed-in owner never sees the welcome screen flash past.
+ */
+function ShopForAccount({ children }: { children: React.ReactNode }) {
+  const account = useAccount();
+  const saveKey =
+    account.status === 'demo' ? 'kasuwa.shop' : account.status === 'signed-in' ? `kasuwa.shop.${account.membership.shopId}` : 'kasuwa.none';
+  const fresh = useCallback(() => {
+    if (account.status !== 'signed-in') return createSampleShop(new Date());
+    const m = account.membership;
+    return createEmptyShop({
+      shopName: m.shopName,
+      me: { id: m.personId, name: account.name || 'Me', role: m.role },
+    });
+  }, [account]);
+
+  // Real shops sync with Supabase; the demo never does.
+  const m = account.status === 'signed-in' ? account.membership : null;
+  const sync = useMemo(
+    () => (m ? { shopId: m.shopId, personId: m.personId, isOwner: m.role === 'owner' } : undefined),
+    [m],
+  );
+
+  if (account.status === 'loading') return null;
+  return (
+    <ShopStoreProvider key={saveKey} saveKey={saveKey} fresh={fresh} sync={sync}>
+      {children}
+    </ShopStoreProvider>
+  );
+}
+
+/**
+ * Signed out: only the welcome screens. Signed in: owners and salespeople get completely separate tab groups,
+ * so staff never load an owner screen.
+ */
 function RootStack() {
   const { role } = useSession();
+  const { status } = useAccount();
+  const inShop = status === 'signed-in' || status === 'demo';
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper.DEFAULT } }}>
-      <Stack.Protected guard={role === 'owner'}>
+      <Stack.Protected guard={!inShop}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected guard={inShop && role === 'owner'}>
         <Stack.Screen name="(owner)" />
       </Stack.Protected>
-      <Stack.Protected guard={role === 'salesperson'}>
+      <Stack.Protected guard={inShop && role === 'salesperson'}>
         <Stack.Screen name="(staff)" />
       </Stack.Protected>
       <Stack.Screen name="components" />
