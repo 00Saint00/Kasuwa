@@ -40,7 +40,7 @@ export default function JoinScreen() {
       <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Join your shop" back />
         <Text className="font-body text-body text-ink-muted">
-          Ask the shop owner for your code. They find it under Staff, on your name.
+          Ask the shop owner for your code. They make it under Staff: your name, then Edit.
         </Text>
         {problem ? <StatusCard tone="red" title={problem} /> : null}
 
@@ -68,7 +68,7 @@ export default function JoinScreen() {
         />
         <PasswordField
           label="Choose a password"
-          helper="At least 8 letters or numbers. Already have a Kasuwa account? Use that email and password."
+          helper="At least 8 letters or numbers. Already have a Ṣówóná account? Use that email and password."
           error={password.length >= 8 ? (problem8 ?? undefined) : undefined}
           value={password}
           onChangeText={setPassword}

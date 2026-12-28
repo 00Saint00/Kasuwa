@@ -2,7 +2,8 @@
  * Turning the shop into Supabase records (shop_records) and back. Pure, so it can be tested without a phone.
  *
  * - Each list in ShopData is one `kind`; each entry is one record, keyed by its id.
- * - Worked-out values never leave the phone: pieces and buying prices on products, buying prices on sale lines.
+ * - Worked-out values never leave the phone: pieces and buying prices on products, buying prices on sale lines and
+ *   stock checks.
  *   The database refuses them (supabase/migrations/20261219090000_sync_locks.sql).
  * - Staff send only what is theirs and what they may write. Everything else would be refused anyway.
  */
@@ -11,7 +12,18 @@ import type { ShopData } from './types';
 export type ShopRecord = { kind: string; id: string; data: Record<string, unknown>; deleted?: boolean };
 
 /** Who this phone is, in the shop. */
-export type SyncWho = { shopId: string; personId: string; isOwner: boolean };
+export type SyncWho = {
+  shopId: string;
+  personId: string;
+  isOwner: boolean;
+  isManager?: boolean;
+  /** A manager the owner lets see buying prices, profit and everyone's sales. (The owner always can.) */
+  seesMoney?: boolean;
+};
+
+/** What this phone may see. When it changes (made a manager, money switched on or off), the phone fetches afresh. */
+export const accessOf = (who: SyncWho) =>
+  who.isOwner ? 'owner' : !who.isManager ? 'salesperson' : who.seesMoney ? 'manager-money' : 'manager';
 
 type ListKey = Exclude<keyof ShopData, 'shop' | 'opening' | 'alertsSeenAt' | 'serverStock'>;
 
@@ -42,6 +54,50 @@ const STAFF_WRITES: Record<string, string> = {
   customer: 'addedById',
 };
 
+/** What managers may write as well. Null: whoever made it. (Mirrors can_write_record in the database.) */
+const MANAGER_WRITES: Record<string, string | null> = {
+  item: null,
+  family: null,
+  count_request: null,
+  staff_count: null,
+  batch: 'byId',
+  price_change: 'byId',
+  stock_check: 'byId',
+};
+
+/** May this phone send this record? */
+function mayWrite(who: SyncWho, kind: string, entry: Record<string, unknown>): boolean {
+  if (who.isOwner) return true;
+  if (who.isManager && kind in MANAGER_WRITES) {
+    const field = MANAGER_WRITES[kind];
+    return field === null || entry[field] === who.personId;
+  }
+  const field = STAFF_WRITES[kind];
+  return !!field && entry[field] === who.personId;
+}
+
+/**
+ * Takes off this phone what it may no longer see (mirrors the reading rule in the database). Work of their own is
+ * always kept, so nothing waiting to be sent is lost.
+ */
+export function keepAllowed(d: ShopData, who: SyncWho): ShopData {
+  if (who.isOwner || who.seesMoney) return { ...d, serverStock: undefined };
+  const mine = <T,>(list: T[], field: keyof T) => list.filter((x) => x[field] === who.personId);
+  const own = <T extends { byId: string }>(list: T[]) => (who.isManager ? mine(list, 'byId') : []);
+  return {
+    ...d,
+    sales: mine(d.sales, 'staffId'),
+    handovers: mine(d.handovers, 'staffId'),
+    staffCounts: who.isManager ? d.staffCounts : mine(d.staffCounts, 'byId'),
+    batches: own(d.batches),
+    priceChanges: own(d.priceChanges),
+    stockChecks: own(d.stockChecks),
+    expenses: [],
+    costFixes: [],
+    opening: {},
+  };
+}
+
 /** Dates become text, undefined disappears: exactly what the database will hold. */
 const plain = (v: unknown): Record<string, unknown> => JSON.parse(JSON.stringify(v));
 
@@ -65,15 +121,15 @@ export function toRecords(d: ShopData, who: SyncWho): ShopRecord[] {
   if (who.isOwner) out.push({ kind: 'shop', id: 'shop', data: plain(d.shop) });
   for (const [kind, list] of Object.entries(LISTS)) {
     for (const entry of (d[list] ?? []) as unknown as Record<string, unknown>[]) {
-      if (!who.isOwner) {
-        const field = STAFF_WRITES[kind];
-        if (!field || entry[field] !== who.personId) continue;
-      }
+      if (!mayWrite(who, kind, entry)) continue;
       let data: Record<string, unknown>;
       if (kind === 'sale') data = saleForServer(entry);
       else if (kind === 'item') {
         const { pieces: _p, avgCost: _a, lastCost: _l, ...item } = entry;
         data = plain(item);
+      } else if (kind === 'stock_check') {
+        const rows = (entry.rows as Record<string, unknown>[]).map(({ unitCost: _cost, ...row }) => row);
+        data = plain({ ...entry, rows });
       } else data = plain(entry);
       out.push({ kind, id: String(entry.id), data });
     }

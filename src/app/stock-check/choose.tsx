@@ -1,7 +1,7 @@
 /**
  * What to count: every item in the shop with a tick box, grouped by family, with search. Quick buttons tick a
  * whole group at once (everything, low or out, not counted lately, one family); any item can be unticked.
- * The owner counts them herself or asks staff to count them. A salesperson counts them blind:
+ * The owner or a manager counts them or asks staff to count them. A salesperson counts them blind:
  * no figures from the records show here.
  */
 import { router } from 'expo-router';
@@ -32,10 +32,9 @@ function Tick({ on }: { on: boolean }) {
 
 export default function ChooseCountScreen() {
   const { data, startStockCheck, startStaffCount, requestCount } = useShop();
-  const { role, personId, staffMode } = useSession();
+  const { managesStock: manager, personId, staffMode } = useSession();
   const now = useNow();
   const toast = useToast();
-  const owner = role === 'owner';
 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
@@ -95,7 +94,7 @@ export default function ChooseCountScreen() {
 
   const countMyself = () => {
     if (!n) return;
-    if (owner) {
+    if (manager) {
       startStockCheck(ids);
       router.replace('/stock-check');
     } else {
@@ -163,7 +162,7 @@ export default function ChooseCountScreen() {
                     title={itemTitle(data, i)}
                     item={i}
                     on={picked.has(i.id)}
-                    showStock={owner}
+                    showStock={manager}
                     first={idx === 0}
                     onPress={() => toggle(i.id)}
                   />
@@ -180,16 +179,16 @@ export default function ChooseCountScreen() {
 
       <View className="gap-2 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
         <Button
-          label={n ? `Count ${what}${owner ? ' myself' : ''}` : 'Tick what you want to count'}
+          label={n ? `Count ${what}${manager ? ' myself' : ''}` : 'Tick what you want to count'}
           icon="list"
           disabled={!n}
           onPress={countMyself}
         />
-        {owner && staffMode ? (
+        {manager && staffMode ? (
           <Button label={n ? `Ask staff to count ${what}` : 'Ask staff to count'} variant="secondary" icon="staff" disabled={!n} onPress={askStaff} />
         ) : null}
-        {!owner ? (
-          <Text className="text-center font-body text-small text-ink-muted">Your counts go to the owner. Stock changes only when she accepts.</Text>
+        {!manager ? (
+          <Text className="text-center font-body text-small text-ink-muted">Your counts go to the owner. Stock changes only when they accept.</Text>
         ) : null}
       </View>
     </SafeAreaView>
@@ -207,7 +206,7 @@ function ItemTick({
   title: string;
   item: Item;
   on: boolean;
-  /** The owner sees how many are left; staff count blind, so they don't. */
+  /** The owner and managers see how many are left; staff count blind, so they don't. */
   showStock: boolean;
   first: boolean;
   onPress: () => void;

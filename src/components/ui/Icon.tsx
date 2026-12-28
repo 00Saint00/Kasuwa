@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 /**
- * One icon component with Kasuwa's own names, so screens never depend on a particular icon set.
+ * One icon component with Ṣówóná's own names, so screens never depend on a particular icon set.
  * Mostly Feather (closest to the designs); a few shop-specific glyphs come from Material Community.
  * Icons are decorative by default — the words next to them carry the meaning.
  */

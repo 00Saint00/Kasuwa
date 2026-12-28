@@ -1,6 +1,6 @@
 /**
  * Screens 12 / 12a / 12b — Add stock: how many cartons (or loose pieces), what you paid, and your selling price.
- * If you paid more or less per piece than last time, it says so. Kasuwa never suggests a selling price.
+ * If you paid more or less per piece than last time, it says so. Ṣówóná never suggests a selling price.
  * Selling below what you paid shows a warning, but the owner decides.
  */
 import { router, useLocalSearchParams } from 'expo-router';
@@ -34,16 +34,28 @@ export default function AddStockScreen() {
   // Straight from New product: no prices yet.
   const isNew = fresh === '1';
   const { data, addStock } = useShop();
-  const { personId } = useSession();
+  const { personId, role, managesStock, seesMoney } = useSession();
   const toast = useToast();
   const item = findItem(data, id);
 
   const perPack = item?.piecesPerPack ?? 1;
   const [unit, setUnit] = useState<Unit>(perPack > 1 ? 'packs' : 'pieces');
   const [count, setCount] = useState(1);
-  const [costEach, setCostEach] = useState<Kobo | null>(item && item.lastCost > 0 ? item.lastCost * (perPack > 1 ? perPack : 1) : null);
+  const [costEach, setCostEach] = useState<Kobo | null>(seesMoney && item && item.lastCost > 0 ? item.lastCost * (perPack > 1 ? perPack : 1) : null);
+  // The carton price a price per piece was worked out from, so rounding never changes what was really paid.
+  const [cartonCost, setCartonCost] = useState<Kobo | null>(null);
   const [selling, setSelling] = useState<Kobo | null>(item && item.sellingPrice > 0 ? item.sellingPrice : null);
 
+  const [packPrice, setPackPrice] = useState<Kobo | null>(item?.packPrice || null);
+
+  if (!managesStock) {
+    return (
+      <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
+        <ScreenHeader title="Add stock" back />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can add stock" />
+      </SafeAreaView>
+    );
+  }
   if (!item) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
@@ -54,26 +66,32 @@ export default function AddStockScreen() {
   }
 
   const packWord = item.packWord;
+  // What was paid, the price of a piece and the price of a carton are three separate prices the shop types itself:
+  // none is worked out from another.
+  const asksPackPrice = perPack > 1;
   const packLabel = `${packWord[0].toUpperCase()}${packWord.slice(1)}s`;
   const pieces = unit === 'packs' ? count * perPack : count;
-  const totalCost = (costEach ?? 0) * count;
+  const totalCost = cartonCost !== null ? Math.round((cartonCost * count) / perPack) : (costEach ?? 0) * count;
   const costPiece = pieces > 0 ? Math.round(totalCost / pieces) : 0;
+  // What it cost before is money: only for those who may see it.
   const compare = compareBuyingPrice({ lastCost: item.lastCost, newCost: costPiece, sellingPrice: item.sellingPrice });
   const below = selling && costPiece ? sellingBelowCost(selling, costPiece) : null;
   const ready = pieces > 0 && costEach !== null && costEach > 0 && selling !== null && selling > 0;
 
   const switchUnit = (next: Unit) => {
     if (next === unit) return;
-    // Keep the same price per piece when switching between cartons and loose pieces.
-    if (costEach !== null) setCostEach(next === 'pieces' ? Math.round(costEach / perPack) : costEach * perPack);
+    // Same stock, counted the other way: 1 carton of 24 becomes 24 pieces, at the same price per piece.
+    setCount(next === 'pieces' ? count * perPack : Math.max(1, Math.round(count / perPack)));
+    if (costEach !== null) setCostEach(next === 'pieces' ? Math.round(costEach / perPack) : (cartonCost ?? costEach * perPack));
+    setCartonCost(next === 'pieces' ? costEach : null);
     setUnit(next);
   };
 
   const save = (price: Kobo, why?: string) => {
-    addStock({ itemId: item.id, pieces, totalCost, sellingPrice: price, byId: personId, why });
+    addStock({ itemId: item.id, pieces, totalCost, sellingPrice: price, ...(asksPackPrice ? { packPrice: packPrice ?? 0 } : {}), byId: personId, why });
     toast.show(`${pieces} ${pieces === 1 ? 'piece' : 'pieces'} added`);
     // A new product goes back to the Stock tab, where it now shows; otherwise back to where Add stock was opened.
-    if (isNew) router.dismissTo('/stock');
+    if (isNew) router.dismissTo(role === 'owner' ? '/stock' : '/shelf');
     else router.back();
   };
 
@@ -114,7 +132,7 @@ export default function AddStockScreen() {
               label="Counting in"
               options={[
                 { value: 'packs', label: packLabel },
-                { value: 'pieces', label: 'Loose pieces' },
+                { value: 'pieces', label: 'Pieces' },
               ]}
               value={unit}
               onChange={switchUnit}
@@ -123,15 +141,30 @@ export default function AddStockScreen() {
         </Card>
 
         <NairaInput
-          label={unit === 'packs' ? `Cost per ${packWord}` : 'Cost per piece'}
-          helper={unit === 'packs' && costEach ? `${formatKobo(Math.round(costEach / perPack))} per piece` : 'What you paid'}
+          label={unit === 'packs' ? `What you paid for one ${packWord}` : 'What you paid for one piece'}
+          helper={unit === 'packs' && costEach ? `${formatKobo(Math.round(costEach / perPack))} per piece` : 'Your buying price'}
           value={costEach}
-          onChange={setCostEach}
+          onChange={(v) => {
+            setCostEach(v);
+            setCartonCost(null);
+          }}
           placeholder="0"
         />
-        <NairaInput label="Selling price per piece" helper={item.sellingPrice > 0 ? `Now ${formatKobo(item.sellingPrice)}` : 'What a customer pays for one piece'} value={selling} onChange={setSelling} placeholder="0" />
+        <NairaInput label="You sell one piece for" helper={item.sellingPrice > 0 ? `Now ${formatKobo(item.sellingPrice)}` : 'What a customer pays for one piece'} value={selling} onChange={setSelling} placeholder="0" />
+        {asksPackPrice ? (
+          <NairaInput
+            label={`You sell a whole ${packWord} for (optional)`}
+            helper={item.packPrice ? `Now ${formatKobo(item.packPrice)}` : `Any price you like. Leave it empty if you don't sell whole ${packWord}s.`}
+            value={packPrice}
+            onChange={setPackPrice}
+            placeholder="0"
+          />
+        ) : null}
+        {seesMoney && asksPackPrice && packPrice && costPiece && packPrice < costPiece * perPack ? (
+          <StatusCard tone="red" title={`A ${packWord} costs you ${formatKobo(costPiece * perPack)}`} message={`At ${formatKobo(packPrice)} you would lose ${formatKobo(costPiece * perPack - packPrice)} on each one.`} />
+        ) : null}
 
-        {compare.kind === 'paid-more' ? (
+        {!seesMoney ? null : compare.kind === 'paid-more' ? (
           <StatusCard
             tone="amber"
             title={`You paid more this time: ${formatKobo(compare.from)} → ${formatKobo(compare.to)} a piece`}

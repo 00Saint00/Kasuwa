@@ -1,4 +1,4 @@
-# Kasuwa — product plan
+# Ṣówóná — product plan
 
 Source: [docs/design-brief-and-build-plan.pdf](docs/design-brief-and-build-plan.pdf) (25 Nov 2026).
 Designs (source of truth for the look): [designs/](designs/).
@@ -31,6 +31,18 @@ Designs (source of truth for the look): [designs/](designs/).
    a day; each covers only the sales since the last one.
 5. **Staff joining.** Staff can join from their own phone with the number the owner added (OTP), or log in with
    a 4-digit PIN on a shared phone.
+
+8. **Staff access (28 Dec 2026).** The owner's staff list decides who gets in: turning someone off, or making them a
+   manager, changes the database rules as soon as it syncs. Managers add stock, set prices, do stock checks and
+   decide on staff counts. Buying prices, profit and everyone's sales show only if the owner switches that on.
+   Handovers, staff, expenses and cancelling sales stay with the owner.
+9. **PIN login on a shared phone is parked (28 Dec 2026).** Staff join on their own phone with a code. The PIN can be
+   set but does not log anyone in yet.
+10. **Selling whole cartons (28 Dec 2026).** What was paid for a carton, the price of a piece and the price of a carton
+    are three separate prices the shop types itself. None is worked out from or suggested by another. Stock is always
+    counted in pieces.
+11. **The name is Ṣówóná (28 Dec 2026).** It was Kasuwa, but a Nigerian shop app called Kasuwa 360 already exists. Always written
+    with its marks where people see it. Plain `sowona` only where marks are not allowed (app ID, web address).
 
 ## What it is
 
@@ -118,5 +130,5 @@ then navigation, Supabase schema/RLS, OTP + PIN. 3. Stock. 4. Sales (offline). 5
 
 ## Open questions (from the brief)
 
-App name (Kasuwa vs DeeMoney); pricing; who does the stock check in staff shops; managers seeing buying prices by
+Pricing; who does the stock check in staff shops; managers seeing buying prices by
 default; WatermelonDB vs PowerSync; starter catalogue source; expense categories.

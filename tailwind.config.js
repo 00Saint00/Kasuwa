@@ -1,7 +1,7 @@
 const { colors, fontFamily, fontSize, spacing, borderRadius, borderWidth } = require('./src/theme/tokens');
 
 /**
- * Kasuwa replaces Tailwind's default colours, fonts, type scale and radii with its own tokens,
+ * Ṣówóná replaces Tailwind's default colours, fonts, type scale and radii with its own tokens,
  * so `bg-blue-500` or `text-xl` simply don't exist — only the design system does.
  *
  * @type {import('tailwindcss').Config}

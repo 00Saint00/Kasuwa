@@ -17,7 +17,7 @@ import { useSession } from '@/lib/session';
 
 export default function StockCheckFinishScreen() {
   const { data, stockCheckDraft: draft, finishStockCheck } = useShop();
-  const { personId } = useSession();
+  const { personId, seesMoney } = useSession();
   const toast = useToast();
   const [reasons, setReasons] = useState<Record<string, DifferenceReason>>({});
 
@@ -66,11 +66,12 @@ export default function StockCheckFinishScreen() {
           <Card>
             <Text className="font-body text-small text-ink-muted">Differences found</Text>
             <Text className="font-display text-title text-ink">
-              {diffs.length} {diffs.length === 1 ? 'item' : 'items'} · {formatKobo(summary.missingValue + summary.extraValue)}
+              {diffs.length} {diffs.length === 1 ? 'item' : 'items'}
+              {seesMoney ? ` · ${formatKobo(summary.missingValue + summary.extraValue)}` : ''}
             </Text>
             <Text className="font-body text-small text-ink-muted">
-              {summary.missingValue ? `${formatKobo(summary.missingValue)} missing at your buying price. ` : ''}
-              {summary.extraValue ? `${formatKobo(summary.extraValue)} more than the records. ` : ''}
+              {seesMoney && summary.missingValue ? `${formatKobo(summary.missingValue)} missing at your buying price. ` : ''}
+              {seesMoney && summary.extraValue ? `${formatKobo(summary.extraValue)} more than the records. ` : ''}
               Your stock records will be corrected to what you counted.
             </Text>
           </Card>
@@ -91,7 +92,7 @@ export default function StockCheckFinishScreen() {
                     Records {row.recorded} → counted {row.counted}
                   </Text>
                 </View>
-                <NairaText amount={d.value} size="label" tone={missing ? 'red' : 'ink'} />
+                {seesMoney ? <NairaText amount={d.value} size="label" tone={missing ? 'red' : 'ink'} /> : null}
               </View>
               <StatusCard
                 tone={missing ? 'red' : 'amber'}

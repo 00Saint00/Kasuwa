@@ -67,7 +67,7 @@ export default function StaffScreen() {
                 month.sellingDays === 0
                   ? undefined
                   : month.daysWithMoneyMissing
-                    ? `${formatKobo(month.moneyGap)} short over ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
+                    ? `${formatKobo(month.moneyGap)} missing over ${month.daysWithMoneyMissing} ${month.daysWithMoneyMissing === 1 ? 'day' : 'days'}`
                     : 'Money matched every day';
               const line = money ? `${sold}. ${money}` : sold;
               return (

@@ -1,27 +1,24 @@
 /** Screen 6 — Home (owner). Every figure comes from the tested rules in src/domain. */
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, Icon, PeriodTabs, StatTile, StatusCard } from '@/components/ui';
-import { type StaffSaleChange, countsToReview, handoverLine, handoversToCheck, handoverSummary, homeFigures, itemTitle, newAlertCount, levelOf, payLaterToday, personName, saleTotalOf, staffSaleChanges, topSellers, saleRequests, whoOwes } from '@/data/selectors';
+import { MoneyFigures } from '@/components/shop/MoneyFigures';
+import { Button, Card, Icon, StatusCard } from '@/components/ui';
+import { type StaffSaleChange, countsToReview, handoverLine, handoversToCheck, handoverSummary, itemTitle, newAlertCount, levelOf, payLaterToday, personName, saleTotalOf, staffSaleChanges, topSellers, saleRequests, whoOwes } from '@/data/selectors';
 import { payLaterAmount, sum } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
-import { greeting, periodStart, PERIOD_OPTIONS, relativeDay, type Period } from '@/lib/time';
+import { greeting, periodStart, relativeDay } from '@/lib/time';
 import { colors } from '@/theme';
-
-const PERIOD_WORDS: Record<Period, string> = { today: 'today', week: 'this week', month: 'this month', quarter: 'this quarter' };
 
 export default function HomeScreen() {
   const { data, markAlertsSeen } = useShop();
   const { staffMode, personName: me } = useSession();
   const now = useNow();
-  const [period, setPeriod] = useState<Period>('today');
 
-  const figures = useMemo(() => homeFigures(data, period, now), [data, period, now]);
   const top = useMemo(() => topSellers(data, periodStart('week', now), 3), [data, now]);
   const low = data.items.filter((i) => levelOf(i) !== 'ok');
   const asked = saleRequests(data);
@@ -60,34 +57,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <PeriodTabs label="Show figures for" options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
-
-        <View className="gap-3">
-          <View className="flex-row gap-3">
-            <StatTile label="Money made" amount={figures.moneyMade} highlight hint={`${figures.salesCount} sales ${PERIOD_WORDS[period]}`} />
-            <StatTile
-              label="Profit"
-              amount={figures.profit}
-              hint={figures.stockMissing ? 'After buying price, expenses and stock missing' : 'After buying price and expenses'}
-            />
-          </View>
-          <View className="flex-row gap-3">
-            <StatTile
-              size="sm"
-              label="Shop expenses"
-              amount={figures.shopExpenses}
-              hint={PERIOD_WORDS[period].replace(/^./, (c) => c.toUpperCase())}
-              onPress={() => router.push({ pathname: '/expenses', params: { period } })}
-            />
-            <StatTile size="sm" label="Money spent on stock" amount={figures.moneySpent} />
-          </View>
-          <View className="flex-row gap-3">
-            <StatTile size="sm" label="Stock on shelf is worth" amount={figures.stockWorth} hint="If you sell it all at your prices" />
-            {figures.stockMissing ? (
-              <StatTile size="sm" label="Stock missing" amount={figures.stockMissing} hint="From stock counts you accepted" />
-            ) : null}
-          </View>
-        </View>
+        <MoneyFigures />
 
         <View className="gap-2">
           {staffChanged.length ? (
@@ -137,7 +107,7 @@ export default function HomeScreen() {
               tone="grey"
               icon="stock"
               title="No products yet"
-              message="Add your first products so Kasuwa can count your stock and sales."
+              message="Add your first products so Ṣówóná can count your stock and sales."
               onPress={() => router.push('/add-stock/new')}
             />
           ) : (

@@ -31,6 +31,8 @@ export type SyncMemory = {
   movedAt?: number;
   /** True once we have looked again long enough after that for every slow save to have landed. */
   settled?: boolean;
+  /** What this phone could see last round (accessOf). */
+  access?: string;
 };
 
 export type RoundResult = {
@@ -61,7 +63,7 @@ export function unsentRecords(d: ShopData, who: SyncWho, pushed: Record<string, 
   return toRecords(d, who).filter((r) => {
     const print = fingerprint(r.data);
     return pushed[recordKey(r)] !== print && refused.get(recordKey(r)) !== print;
-  });``
+  });
 }
 
 /** Where to start fetching: a little before the newest change we have, unless nothing older can still turn up. */
@@ -141,7 +143,7 @@ export async function syncRound(input: {
       if (!one) ok([r]);
       else if (isRefusal(one)) {
         refused.set(recordKey(r), fingerprint(r.data));
-        console.warn(`Kasuwa sync: Supabase refused ${recordKey(r)}: ${one.message}`);
+        console.warn(`Ṣówóná sync: Supabase refused ${recordKey(r)}: ${one.message}`);
       } else {
         trouble = one;
         failures += 1;

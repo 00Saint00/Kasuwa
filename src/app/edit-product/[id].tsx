@@ -1,5 +1,5 @@
 /**
- * Edit product (owner only). With `part=prices` it shows only the prices: what a customer pays and what you paid.
+ * Edit product (owner and managers). Only the owner corrects a buying price. With `part=prices` it shows only the prices: what a customer pays and what you paid.
  * A new selling price goes into the product's price history. Changing how many pieces are in a carton never
  * changes the pieces on the shelf.
  */
@@ -33,7 +33,7 @@ import { colors } from '@/theme';
 export default function EditProductScreen() {
   const { id, part } = useLocalSearchParams<{ id: string; part?: string }>();
   const { data, updateItem } = useShop();
-  const { role, personId } = useSession();
+  const { role, managesStock, seesMoney, personId } = useSession();
   const toast = useToast();
   const item = findItem(data, id);
   const pricesOnly = part === 'prices';
@@ -46,19 +46,20 @@ export default function EditProductScreen() {
   const [piecesPerPack, setPiecesPerPack] = useState(item?.piecesPerPack ?? 1);
   const [warnAt, setWarnAt] = useState(item?.lowStockLevel ?? 0);
   const [selling, setSelling] = useState<number | null>(item?.sellingPrice ?? null);
+  const [packPrice, setPackPrice] = useState<number | null>(item?.packPrice || null);
   const [buying, setBuying] = useState<number | null>(item?.avgCost ?? null);
   const [why, setWhy] = useState('');
 
   const title = pricesOnly ? 'Edit prices' : 'Edit product';
 
-  if (role !== 'owner' || !item) {
+  if (!managesStock || !item) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title={title} back />
         <StatusCard
           tone="grey"
           icon={item ? 'lock' : 'stock'}
-          title={item ? 'Only the owner can change products' : 'Product not found'}
+          title={item ? 'Only the owner and managers can change products' : 'Product not found'}
           className="mt-4"
         />
       </SafeAreaView>
@@ -89,7 +90,8 @@ export default function EditProductScreen() {
           ? {}
           : { name: check.variantName, familyId, packWord, piecesPerPack: pieces, lowStockLevel: warnAt }),
         sellingPrice: selling,
-        ...(buying !== null && buying !== item.avgCost ? { avgCost: buying } : {}),
+        packPrice: pieces > 1 ? (packPrice ?? 0) : 0,
+        ...(role === 'owner' && buying !== null && buying !== item.avgCost ? { avgCost: buying } : {}),
         why: sellingChanged ? why : undefined,
       },
       personId,
@@ -153,23 +155,37 @@ export default function EditProductScreen() {
         ) : null}
 
         <NairaInput
-          label="Selling price per piece"
+          label="You sell one piece for"
           helper={`Now ${formatKobo(item.sellingPrice)}`}
           value={selling}
           onChange={setSelling}
           placeholder="0"
         />
+        {pieces > 1 ? (
+          <NairaInput
+            label={`You sell a whole ${packWord} for (optional)`}
+            helper={`Any price you like. Leave it empty if you don't sell whole ${packWord}s.`}
+            value={packPrice}
+            onChange={setPackPrice}
+            placeholder="0"
+          />
+        ) : null}
+        {seesMoney && pieces > 1 && packPrice && buying && packPrice < buying * pieces ? (
+          <StatusCard tone="red" title={`A ${packWord} costs you ${formatKobo(buying * pieces)}`} message={`At ${formatKobo(packPrice)} you would lose ${formatKobo(buying * pieces - packPrice)} on each one.`} />
+        ) : null}
         {sellingChanged && priceOk ? (
           <TextField label="Why the change? (optional)" value={why} onChangeText={setWhy} placeholder="For example: Market price went up" />
         ) : null}
-        <NairaInput
-          label="Buying price per piece"
-          helper="Only change this to fix a mistake. Add stock sets it when you buy."
-          value={buying}
-          onChange={setBuying}
-          placeholder="0"
-        />
-        {profit !== null && priceOk ? (
+        {role === 'owner' ? (
+          <NairaInput
+            label="Buying price per piece"
+            helper="Only change this to fix a mistake. Add stock sets it when you buy."
+            value={buying}
+            onChange={setBuying}
+            placeholder="0"
+          />
+        ) : null}
+        {seesMoney && profit !== null && priceOk ? (
           <Text className={`font-body-semibold text-body ${profit < 0 ? 'text-red' : 'text-green-ink'}`}>
             {profit < 0 ? `You lose ${formatKobo(-profit)} on each piece` : `You make ${formatKobo(profit)} on each piece`}
           </Text>

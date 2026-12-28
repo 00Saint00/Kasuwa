@@ -1,8 +1,9 @@
 /**
  * Welcome: the first screen on a new phone. Owners start here ("I own a shop"); staff take the smaller
- * "I work in a shop" link and join with the owner's code. Signed in but not in a shop yet (sign-up stopped half
+ * "Work in a shop?" link and join with the owner's code. Signed in but not in a shop yet (sign-up stopped half
  * way): finish here by naming the shop or typing a join code.
  */
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -10,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, StatusCard, TextField } from '@/components/ui';
 import { useAccount } from '@/lib/account';
+
+const LOGO = require('../../../assets/images/logo-mark.png');
 
 export default function WelcomeScreen() {
   const account = useAccount();
@@ -20,9 +23,13 @@ export default function WelcomeScreen() {
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="flex-grow justify-between gap-8 px-gutter pb-6 pt-12">
         <View className="gap-3">
-          <Text accessibilityRole="header" className="font-display text-display text-green">
-            Kasuwa
-          </Text>
+          <View className="flex-row items-center gap-3">
+            {/* The name is right beside it, so screen readers skip the picture. */}
+            <Image source={LOGO} style={{ width: 56, height: 56 }} accessible={false} alt="" />
+            <Text accessibilityRole="header" className="font-display text-display text-green">
+              Ṣówóná
+            </Text>
+          </View>
           <Text className="font-display text-title text-ink">Know what you sold, what is left, and where the money is.</Text>
           <Text className="font-body text-body text-ink-muted">
             Record sales in seconds, see your profit, and check your staff’s end of day. Works without data.
@@ -42,7 +49,9 @@ export default function WelcomeScreen() {
 
 /** Signed in, but the shop wasn't made (or the code not entered). */
 function FinishSetup() {
-  const { finishShop, signOut } = useAccount();
+  const account = useAccount();
+  const { finishShop, signOut } = account;
+  const removedFrom = account.status === 'no-shop' ? account.removedFrom : undefined;
   const [shopName, setShopName] = useState('');
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -60,9 +69,18 @@ function FinishSetup() {
     <SafeAreaView className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-8" keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" className="font-display text-title text-ink">
-          Nearly there
+          {removedFrom ? 'Your access is off' : 'Nearly there'}
         </Text>
-        <Text className="font-body text-body text-ink-muted">You are signed in, but not in a shop yet.</Text>
+        {removedFrom ? (
+          <StatusCard
+            tone="grey"
+            icon="lock"
+            title={`You can't get into ${removedFrom} any more`}
+            message="The owner turned off your access. If that is a mistake, ask them to bring you back: the shop then opens again by itself."
+          />
+        ) : (
+          <Text className="font-body text-body text-ink-muted">You are signed in, but not in a shop yet.</Text>
+        )}
         {problem ? <StatusCard tone="red" title={problem} /> : null}
 
         <Card title="I own the shop">

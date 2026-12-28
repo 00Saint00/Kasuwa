@@ -15,7 +15,7 @@ export type StockEvent =
   /** Sold. Only sales that still count: not cancelled, with their lines as they are now. `ref` names the sale line. */
   | { at: Date; itemId: string; kind: 'out'; pieces: number; ref?: string }
   /** A count the owner accepted: the records move by what was found (counted − recorded). */
-  | { at: Date; itemId: string; kind: 'adjust'; delta: number }
+  | { at: Date; itemId: string; kind: 'adjust'; delta: number; ref?: string }
   /** The owner corrected the buying price by hand (Edit product). */
   | { at: Date; itemId: string; kind: 'cost'; cost: Kobo };
 
@@ -53,7 +53,7 @@ export function applyStockEvent(state: StockState, e: StockEvent): StockState {
 /**
  * Replays events in time order and returns each item's stock now. `start` is for items that began with
  * stock outside the history (the demo shop's sample data); real shops start everything at zero.
- * Pass `costs` to collect the buying price at the moment of each sale line (by its `ref`), for profit.
+ * Pass `costs` to collect the buying price at the moment of each sale line and count (by its `ref`), for profit.
  */
 export function replayStock(
   events: StockEvent[],
@@ -64,7 +64,7 @@ export function replayStock(
   const out: Record<string, StockState> = { ...start };
   for (const e of sorted) {
     const before = out[e.itemId] ?? EMPTY_STOCK;
-    if (costs && e.kind === 'out' && e.ref) costs[e.ref] = before.avgCost;
+    if (costs && (e.kind === 'out' || e.kind === 'adjust') && e.ref) costs[e.ref] = before.avgCost;
     out[e.itemId] = applyStockEvent(before, e);
   }
   return out;

@@ -7,6 +7,7 @@ import type {
   DifferenceReason,
   Kobo,
   MoneyInMethod,
+  PackSale,
   Payment,
   PriceChangeReason,
   SaleEditReason,
@@ -52,6 +53,8 @@ export type Item = {
   avgCost: Kobo;
   lastCost: Kobo;
   sellingPrice: Kobo;
+  /** Selling price of a whole carton, set by the shop. 0 or missing: it isn't sold by the carton. */
+  packPrice?: Kobo;
   lowStockLevel: number;
   /** When it was added to the shop, so a new product isn't called "not selling" before it has had a chance. */
   addedAt?: Date;
@@ -85,6 +88,8 @@ export type PriceChange = {
   to: Kobo;
   /** "Cost went up (₦230 → ₦280)" when it came from Add stock. */
   why?: string;
+  /** Set when it is the price of a whole carton that changed. */
+  packWord?: string;
 };
 
 export type SaleLineRecord = {
@@ -94,6 +99,8 @@ export type SaleLineRecord = {
   unitPrice: Kobo;
   unitCost: Kobo;
   priceChangeReason?: PriceChangeReason;
+  /** Sold by the carton. qty is still in pieces: see PackSale. */
+  pack?: PackSale;
 };
 
 export type Sale = {
@@ -268,9 +275,11 @@ export type Shop = {
 
 export type CartLine = {
   itemId: string;
+  /** In pieces, also when sold by the carton. */
   qty: number;
   unitPrice: Kobo;
   priceChangeReason?: PriceChangeReason;
+  pack?: PackSale;
 };
 
 export type ShopData = {

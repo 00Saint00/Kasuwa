@@ -1,5 +1,5 @@
 /**
- * Kasuwa design tokens — taken from the Kasuwa style sheet (designs/01-kasuwa-style-sheet.webp).
+ * Ṣówóná design tokens — taken from the Ṣówóná style sheet (designs/01-kasuwa-style-sheet.webp).
  *
  * This is the ONE place colours, type, spacing and radius are defined. It is plain CommonJS so that
  * tailwind.config.js can require it; TypeScript code imports it through `src/theme/index.ts`.

@@ -32,7 +32,7 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
       {code ? (
         <View className="gap-2">
           <Text className="font-body text-body text-ink">
-            On their phone: open Kasuwa, tap “I work in a shop”, and type this code.
+            On their phone: open Ṣówóná, tap “Work in a shop? Join with a code”, and type this code.
           </Text>
           <Text selectable accessibilityLabel={`Code: ${code.split('').join(' ')}`} className="text-center font-display text-display tracking-widest text-ink">
             {code}
@@ -42,12 +42,12 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
             label="Send the code"
             variant="secondary"
             icon="share"
-            onPress={() => Share.share({ message: `Join ${shopName} on Kasuwa. Open the app, tap "I work in a shop" and type this code: ${code}` }).catch(() => {})}
+            onPress={() => Share.share({ message: `Join ${shopName} on Ṣówóná. Open the app, tap "Work in a shop? Join with a code" and type this code: ${code}` }).catch(() => {})}
           />
         </View>
       ) : (
         <Text className="font-body text-body text-ink-muted">
-          Give {firstName} a code so they can sign in on their own phone. They will only see what staff see.
+          Give {firstName} a code so they can sign in on their own phone. If they joined before with another email, the new one takes over.
         </Text>
       )}
       {problem ? <Text className="font-body text-small text-red">{problem}</Text> : null}

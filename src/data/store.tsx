@@ -16,6 +16,11 @@ import {
   checkSaleEdit,
   checkStaff,
   isCountLocked,
+  lineCount,
+  lineKey,
+  linePriceChanged,
+  withCount,
+  withPrice,
   normalisePhone,
   needsCustomer,
   normaliseName,
@@ -47,6 +52,7 @@ import type {
   Handover,
   Item,
   Person,
+  PriceChange,
   Sale,
   Shop,
   SaleLineRecord,
@@ -67,8 +73,10 @@ type ShopStore = {
   /** Sending and fetching with Supabase. 'off' in the demo. */
   syncStatus: SyncStatus;
   cart: CartLine[];
-  addToCart: (itemId: string) => void;
-  setCartQty: (itemId: string, qty: number) => void;
+  /** One more piece, or one more whole carton. They are separate lines in the cart. */
+  addToCart: (itemId: string, byPack?: boolean) => void;
+  /** `key` is lineKey(line); `count` is cartons or pieces, whichever the line is sold by. */
+  setCartQty: (key: string, count: number) => void;
   setCartPrice: (
     itemId: string,
     unitPrice: Kobo,
@@ -124,6 +132,8 @@ type ShopStore = {
     pieces: number;
     totalCost: Kobo;
     sellingPrice: Kobo;
+    /** Price of a whole carton. 0: not sold by the carton. Leave out to keep it as it is. */
+    packPrice?: Kobo;
     byId: string;
     why?: string;
   }) => void;
@@ -227,13 +237,21 @@ type NewProduct = {
 };
 
 export type ItemChanges = Partial<
-  Pick<Item, 'name' | 'familyId' | 'packWord' | 'piecesPerPack' | 'lowStockLevel' | 'sellingPrice' | 'avgCost'>
+  Pick<Item, 'name' | 'familyId' | 'packWord' | 'piecesPerPack' | 'lowStockLevel' | 'sellingPrice' | 'packPrice' | 'avgCost'>
 > & {
   /** Why the selling price changed, kept with the price history. */
   why?: string;
 };
 
 const StoreContext = createContext<ShopStore | null>(null);
+
+/** The price history entry when a carton price goes from one price to another. Starting or stopping isn't a change. */
+function packPriceChange(item: Item, to: Kobo | undefined, at: Date, byId: string, why?: string): PriceChange[] {
+  if (!to || !item.packPrice || to === item.packPrice) return [];
+  return [
+    { id: `price-pack-${item.id}-${at.getTime()}`, itemId: item.id, at, byId, from: item.packPrice, to, packWord: item.packWord, why: why?.trim() || undefined },
+  ];
+}
 
 /**
  * Make a fix to a sale: new lines and payments, the old ones kept in its history, and stock moved by the
@@ -318,39 +336,30 @@ export function ShopStoreProvider({
   const syncStatus = useShopSync({ who: sync, saveKey, loaded, raw, setData });
 
   const addToCart = useCallback(
-    (itemId: string) => {
+    (itemId: string, byPack = false) => {
       setCart((c) => {
-        const existing = c.find((l) => l.itemId === itemId);
-        if (existing)
-          return c.map((l) =>
-            l.itemId === itemId ? { ...l, qty: l.qty + 1 } : l,
-          );
+        const key = lineKey({ itemId, pack: byPack || undefined });
+        if (c.some((l) => lineKey(l) === key)) return c.map((l) => (lineKey(l) === key ? withCount(l, lineCount(l) + 1) : l));
         const item = data.items.find((i) => i.id === itemId);
-        return item
-          ? [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }]
-          : c;
+        if (!item) return c;
+        if (!byPack) return [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }];
+        if (!item.packPrice) return c;
+        const pack = { word: item.packWord, size: item.piecesPerPack, listPrice: item.packPrice, price: item.packPrice };
+        return [...c, { itemId, qty: pack.size, unitPrice: Math.round(pack.price / pack.size), pack }];
       });
     },
     [data.items],
   );
 
-  const setCartQty = useCallback((itemId: string, qty: number) => {
+  const setCartQty = useCallback((key: string, count: number) => {
     setCart((c) =>
-      qty <= 0
-        ? c.filter((l) => l.itemId !== itemId)
-        : c.map((l) => (l.itemId === itemId ? { ...l, qty } : l)),
+      count <= 0 ? c.filter((l) => lineKey(l) !== key) : c.map((l) => (lineKey(l) === key ? withCount(l, count) : l)),
     );
   }, []);
 
   const setCartPrice = useCallback(
-    (itemId: string, unitPrice: Kobo, reason?: PriceChangeReason) => {
-      setCart((c) =>
-        c.map((l) =>
-          l.itemId === itemId
-            ? { ...l, unitPrice, priceChangeReason: reason }
-            : l,
-        ),
-      );
+    (key: string, price: Kobo, reason?: PriceChangeReason) => {
+      setCart((c) => c.map((l) => (lineKey(l) === key ? { ...withPrice(l, price), priceChangeReason: reason } : l)));
     },
     [],
   );
@@ -372,17 +381,15 @@ export function ShopStoreProvider({
         lines: cart.map((l) => {
           const item = data.items.find((i) => i.id === l.itemId)!;
           // Selling price AND buying price are saved on the line at the moment of sale.
-          return {
+          const line = {
             itemId: l.itemId,
             qty: l.qty,
-            listPrice: item.sellingPrice,
+            listPrice: l.pack ? Math.round(l.pack.listPrice / l.pack.size) : item.sellingPrice,
             unitPrice: l.unitPrice,
             unitCost: item.avgCost,
-            priceChangeReason:
-              l.unitPrice !== item.sellingPrice
-                ? l.priceChangeReason
-                : undefined,
+            ...(l.pack ? { pack: l.pack } : {}),
           };
+          return { ...line, priceChangeReason: linePriceChanged(line) ? l.priceChangeReason : undefined };
         }),
         payments,
         voided: false,
@@ -520,6 +527,7 @@ export function ShopStoreProvider({
       pieces: number;
       totalCost: Kobo;
       sellingPrice: Kobo;
+      packPrice?: Kobo;
       byId: string;
       why?: string;
     }) => {
@@ -545,23 +553,26 @@ export function ShopStoreProvider({
           ],
           items: d.items.map((i) =>
             i.id === item.id
-              ? { ...i, sellingPrice: input.sellingPrice }
+              ? { ...i, sellingPrice: input.sellingPrice, ...(input.packPrice !== undefined ? { packPrice: input.packPrice } : {}) }
               : i,
           ),
-          priceChanges: priceChanged
-            ? [
-                ...d.priceChanges,
-                {
-                  id: `price-${item.id}-${at.getTime()}`,
-                  itemId: item.id,
-                  at,
-                  byId: input.byId,
-                  from: item.sellingPrice,
-                  to: input.sellingPrice,
-                  why: input.why,
-                },
-              ]
-            : d.priceChanges,
+          priceChanges: [
+            ...d.priceChanges,
+            ...(priceChanged
+              ? [
+                  {
+                    id: `price-${item.id}-${at.getTime()}`,
+                    itemId: item.id,
+                    at,
+                    byId: input.byId,
+                    from: item.sellingPrice,
+                    to: input.sellingPrice,
+                    why: input.why,
+                  },
+                ]
+              : []),
+            ...packPriceChange(item, input.packPrice, at, input.byId),
+          ],
         };
       });
     },
@@ -643,12 +654,13 @@ export function ShopStoreProvider({
         costFixes: costFixed
           ? [...(d.costFixes ?? []), { id: `cost-${itemId}-${at.getTime()}`, itemId, at, byId, cost: avgCost }]
           : d.costFixes,
-        priceChanges: priceChanged
-          ? [
-              ...d.priceChanges,
-              { id: `price-${itemId}-${at.getTime()}`, itemId, at, byId, from: item.sellingPrice, to: next.sellingPrice, why: why?.trim() || undefined },
-            ]
-          : d.priceChanges,
+        priceChanges: [
+          ...d.priceChanges,
+          ...(priceChanged
+            ? [{ id: `price-${itemId}-${at.getTime()}`, itemId, at, byId, from: item.sellingPrice, to: next.sellingPrice, why: why?.trim() || undefined }]
+            : []),
+          ...packPriceChange(item, fields.packPrice, at, byId, why),
+        ],
       };
     });
   }, []);

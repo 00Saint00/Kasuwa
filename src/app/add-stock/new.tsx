@@ -23,7 +23,7 @@ const USUAL_PIECES: Record<PackWord, number> = { carton: 24, pack: 12, crate: 12
 export default function NewProductScreen() {
   const params = useLocalSearchParams<{ name?: string }>();
   const { data, addProduct } = useShop();
-  const { role } = useSession();
+  const { managesStock } = useSession();
 
   const [name, setName] = useState(params.name ?? '');
   /** 'auto' follows the guess from the name until the owner picks a family themselves. */
@@ -34,11 +34,11 @@ export default function NewProductScreen() {
   const [piecesPerPack, setPiecesPerPack] = useState(USUAL_PIECES.carton);
   const [warnAt, setWarnAt] = useState(data.shop.defaultLowStock);
 
-  if (role !== 'owner') {
+  if (!managesStock) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title="New product" back />
-        <StatusCard tone="grey" icon="lock" title="Only the owner can add products" />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can add products" />
       </SafeAreaView>
     );
   }
@@ -184,7 +184,7 @@ export default function NewProductScreen() {
                 1 {packWord} = {piecesPerPack} {piecesPerPack === 1 ? 'piece' : 'pieces'}
               </Text>
             </View>
-            <Text className="font-body text-small text-ink-muted">You sell by the piece. Kasuwa counts cartons into pieces for you.</Text>
+            <Text className="font-body text-small text-ink-muted">You sell by the piece. Ṣówóná counts cartons into pieces for you.</Text>
           </View>
         ) : packWord === 'bag' ? (
           <View className="gap-2">

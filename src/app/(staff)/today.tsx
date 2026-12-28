@@ -1,4 +1,4 @@
-/** Screen 30 — Salesperson Today: own sales only, each one listed so they can check and fix it. No cost, no profit, no shop totals. */
+/** Screen 30 — Today, for salespeople and managers: own sales only, each one listed so they can check and fix it. No cost, no profit, no shop totals. */
 import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DemoLink } from '@/components/navigation/PlaceholderScreen';
 import { SaleRow } from '@/components/shop/SaleRow';
 import { Button, Card, EmptyState, NairaText, StatusCard } from '@/components/ui';
-import { keptSales, myCountsToday, openCountRequests, salesBetween, saleTotalOf } from '@/data/selectors';
+import { countsToReview, keptSales, myCountsToday, openCountRequests, salesBetween, saleTotalOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { sum } from '@/domain';
 import { useAccount } from '@/lib/account';
@@ -17,9 +17,10 @@ const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 
 export default function TodayScreen() {
   const { data, staffCountLists, startStaffCount } = useShop();
-  const { personId, personName, setRole, demo } = useSession();
+  const { personId, personName, setRole, demo, role, managesStock } = useSession();
   const { signOut } = useAccount();
   const now = useNow();
+  const toReview = managesStock ? countsToReview(data).length : 0;
 
   const today = salesBetween(data, startOfDay(now))
     .filter((s) => s.staffId === personId)
@@ -106,6 +107,16 @@ export default function TodayScreen() {
           />
         ) : null}
 
+        {toReview ? (
+          <StatusCard
+            tone="amber"
+            icon="clipboard"
+            title={`Stock counts to check: ${toReview} ${toReview === 1 ? 'item' : 'items'}`}
+            message="Tap to look and decide."
+            onPress={() => router.push('/stock-check/review')}
+          />
+        ) : null}
+
         <Button label="Customers who owe" variant="secondary" icon="staff" onPress={() => router.push('/customers')} />
         <Button label="End of day" variant="secondary" icon="end-of-day" onPress={() => router.navigate('/end-of-day')} />
         {!countList ? (
@@ -117,6 +128,12 @@ export default function TodayScreen() {
         {demo ? (
           <Card title="Demo shop">
             <Button label="Switch to owner view" variant="secondary" icon="home" onPress={() => setRole('owner')} />
+            <Button
+              label={role === 'manager' ? 'Switch to salesperson view' : 'Switch to manager view'}
+              variant="secondary"
+              icon="staff"
+              onPress={() => setRole(role === 'manager' ? 'salesperson' : 'manager')}
+            />
             <DemoLink />
           </Card>
         ) : (

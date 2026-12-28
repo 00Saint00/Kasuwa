@@ -5,14 +5,25 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FamilyHeader, ItemIcon } from '@/components/shop/ItemRow';
-import { Button, EmptyState, Icon, ScreenHeader, SearchField } from '@/components/ui';
+import { Button, EmptyState, Icon, ScreenHeader, SearchField, StatusCard } from '@/components/ui';
 import { itemTitle } from '@/data/selectors';
 import { useShop } from '@/data/store';
+import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 export default function AddStockFindScreen() {
   const { data } = useShop();
+  const { managesStock } = useSession();
   const [query, setQuery] = useState('');
+
+  if (!managesStock) {
+    return (
+      <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
+        <ScreenHeader title="Add stock" back />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can add stock" />
+      </SafeAreaView>
+    );
+  }
 
   const q = query.trim().toLowerCase();
   const groups = data.families
@@ -56,7 +67,7 @@ export default function AddStockFindScreen() {
 
         <Button label="Not in the list? Add new product" variant="secondary" icon="plus" onPress={() => router.push({ pathname: '/add-stock/new', params: { name: query.trim() } })} />
         <Text className="text-center font-body text-small text-ink-muted">
-          Tip: type the carton price once. Kasuwa works out the price per piece.
+          Tip: type the carton price once. Ṣówóná works out the price per piece.
         </Text>
       </ScrollView>
     </SafeAreaView>

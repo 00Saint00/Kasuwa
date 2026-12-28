@@ -19,9 +19,11 @@ export const OWNER_TABS = [
 /** Owner-only mode (no staff yet): Staff tab hidden, 4 tabs. */
 export const OWNER_ONLY_TABS = OWNER_TABS.filter((t) => t.key !== 'staff');
 
-/** Salesperson: 2 tabs. */
+/** Salesperson: Today and End of day. Managers also get Stock, and Money if the owner allows it. */
 export const STAFF_TABS = [
   { key: 'today', label: 'Today', icon: 'today' },
+  { key: 'shelf', label: 'Stock', icon: 'stock' },
+  { key: 'money', label: 'Money', icon: 'chart' },
   { key: 'end-of-day', label: 'End of day', icon: 'end-of-day' },
 ] as const satisfies readonly TabItem[];
 

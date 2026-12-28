@@ -5,7 +5,7 @@ import { colors, type Tone } from '@/theme';
 import { Icon, type IconName } from './Icon';
 
 /**
- * Status in Kasuwa is never colour alone: every tone has its own icon AND the words say what happened.
+ * Status in Ṣówóná is never colour alone: every tone has its own icon AND the words say what happened.
  *   green = matches · amber = check this · red = money missing / out · grey = neutral ("No sales today")
  */
 const TONE: Record<Tone, { box: string; title: string; icon: IconName; iconColour: string; role: string }> = {

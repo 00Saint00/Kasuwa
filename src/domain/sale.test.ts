@@ -4,11 +4,23 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { checkHandover } from './handover.ts';
 import { naira } from './money.ts';
+import { profitSummary } from './profit.ts';
+import { checkSaleEdit } from './saleEdit.ts';
+import { rankItems } from './sellers.ts';
 import {
   checkPayments,
   checkPriceChange,
   discountSummary,
+  lineCount,
+  lineCountText,
+  lineDiscount,
+  lineListTotal,
+  linePriceChanged,
+  lineTotal,
+  withCount,
+  withPrice,
   fillRemaining,
   payAllWith,
   saleTotal,
@@ -169,5 +181,59 @@ describe('money by method', () => {
       { cash: naira(1_950), transfer: naira(3_500), pos: naira(600), later: 0 },
     );
     assert.deepEqual(soldByMethod([]), { cash: 0, transfer: 0, pos: 0, later: 0 });
+  });
+});
+
+describe('selling a whole carton', () => {
+  // Cost ₦6,000, a piece sells for ₦300, a carton for ₦8,000: three prices that have nothing to do with each other.
+  const pack = { word: 'carton', size: 24, listPrice: naira(8000), price: naira(8000) };
+  const two = { itemId: 'milo', qty: 48, listPrice: 33333, unitPrice: 33333, unitCost: naira(250), pack };
+  const loose = { itemId: 'milo', qty: 3, listPrice: naira(300), unitPrice: naira(300), unitCost: naira(250) };
+
+  test('the money is cartons × the carton price, to the kobo, even when it does not divide into pieces', () => {
+    assert.equal(lineTotal(two), naira(16000));
+    assert.equal(lineListTotal(two), naira(16000));
+    assert.equal(saleTotal([two, loose]), naira(16900));
+    assert.equal(linePriceChanged(two), false);
+    assert.deepEqual(discountSummary([two, loose]), { changes: 0, lessThanYourPrices: 0 });
+  });
+
+  test('a carton sold for less counts the difference once per carton', () => {
+    const cheap = withPrice(two, naira(7500));
+    assert.equal(lineTotal(cheap), naira(15000));
+    assert.equal(lineDiscount(cheap), naira(1000));
+    assert.equal(linePriceChanged(cheap), true);
+  });
+
+  test('counts in cartons, stock in pieces', () => {
+    assert.equal(lineCount(two), 2);
+    assert.equal(withCount(two, 3).qty, 72);
+    assert.equal(withCount(loose, 5).qty, 5);
+    assert.deepEqual([lineCountText(two), lineCountText(withCount(two, 1)), lineCountText(loose)], ['2 cartons', '1 carton', '3']);
+  });
+
+  test('profit and best sellers use the carton money', () => {
+    const p = profitSummary([{ lines: [two, loose], payments: [], voided: false }], []);
+    assert.equal(p.moneyMade, naira(16900));
+    assert.equal(p.profit, naira(16900 - 51 * 250));
+    const [row] = rankItems([two, loose], ['milo'], 'most-money');
+    assert.deepEqual([row.qty, row.value, row.profit], [51, naira(16900), naira(16900 - 51 * 250)]);
+  });
+
+  test('fixing a sale keeps cartons and pieces of the same product apart', () => {
+    const before = { lines: [two, loose], payments: payAllWith(naira(16900), 'cash') };
+    const after = { lines: [withCount(two, 1), loose], payments: payAllWith(naira(8900), 'cash') };
+    const check = checkSaleEdit(before, after, 'wrong-quantity');
+    assert.equal(check.ok, true);
+    assert.deepEqual(check.changes[0], { kind: 'qty', itemId: 'milo', packWord: 'carton', from: 2, to: 1 });
+    assert.equal(checkSaleEdit(before, { ...after, lines: [{ ...two, qty: 30 }, loose] }, 'wrong-quantity').problem, 'not-whole-pieces');
+  });
+
+  test('an end of day with cartons matches when the right money is handed over', () => {
+    const c = checkHandover({
+      movements: [{ itemId: 'milo', leftShelf: 48, sold: 48, listPrice: two.listPrice, listTotal: lineListTotal(two) }],
+      recorded: lineTotal(two), priceChanges: 0, handedOver: { cash: naira(16000), transfer: 0, pos: 0 },
+    });
+    assert.deepEqual([c.status, c.moneyMissing, c.over], ['matches', 0, 0]);
   });
 });

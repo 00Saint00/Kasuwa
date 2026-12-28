@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { applyRecords, fingerprint, toRecords, type SyncWho } from './sync.ts';
+import { applyRecords, fingerprint, keepAllowed, toRecords, type SyncWho } from './sync.ts';
 import type { ShopData } from './types';
 
 const at = new Date('2026-12-19T09:00:00.000Z');
@@ -70,5 +70,41 @@ describe('sync records', () => {
   test('a sale that came back from the server is marked as sent', () => {
     const next = applyRecords(shop, [{ kind: 'sale', id: 'sale-a', data: { id: 'sale-a', at: at.toISOString(), staffId: 'amaka', lines: [], payments: [], voided: false } }]);
     assert.equal(next.sales[0].synced, true);
+  });
+});
+
+describe('managers', () => {
+  const bisi: SyncWho = { shopId: 's', personId: 'bisi', isOwner: false, isManager: true };
+  const check = { id: 'c1', at, byId: 'bisi', rows: [{ itemId: 'milo', recorded: 40, counted: 38, unitCost: 230 }] };
+  const withBisi = {
+    ...shop,
+    batches: [...shop.batches, { id: 'b2', itemId: 'milo', pieces: 5, totalCost: 1000, at, byId: 'bisi' }],
+    stockChecks: [check],
+    staffCounts: [{ id: 'n1', itemId: 'milo', byId: 'amaka', at, counted: 3, recorded: 3, status: 'accepted' }],
+    sales: [...shop.sales, { ...shop.sales[0], id: 'sale-b', staffId: 'bisi' }],
+  } as unknown as ShopData;
+  const ids = (who: SyncWho, d = withBisi) => toRecords(d, who).map((r) => `${r.kind}/${r.id}`).sort();
+
+  test('send products, counts and their own stock and sales, never staff, expenses or other deliveries', () => {
+    assert.deepEqual(ids(bisi), ['batch/b2', 'item/milo', 'sale/sale-b', 'staff_count/n1', 'stock_check/c1']);
+    assert.deepEqual(ids({ ...bisi, seesMoney: true }), ids(bisi), 'seeing money does not let them change more');
+  });
+
+  test('stock checks are sent without buying prices', () => {
+    assert.doesNotMatch(JSON.stringify(toRecords(withBisi, bisi).filter((r) => r.kind === 'stock_check')), /unitCost/);
+  });
+
+  test('losing sight of money takes it off the phone but keeps their own work', () => {
+    const left = keepAllowed(withBisi, bisi);
+    assert.deepEqual(left.sales.map((s) => s.id), ['sale-b']);
+    assert.deepEqual(left.batches.map((b) => b.id), ['b2']);
+    assert.deepEqual([left.expenses, left.opening], [[], {}]);
+    assert.equal(left.staffCounts.length, 1);
+    assert.deepEqual(ids(bisi, left), ids(bisi), 'everything waiting to be sent is still there');
+  });
+
+  test('a manager made a salesperson keeps only their own sales', () => {
+    const left = keepAllowed(withBisi, { ...bisi, isManager: false });
+    assert.deepEqual([left.sales.length, left.batches.length, left.stockChecks.length, left.staffCounts.length], [1, 0, 0, 0]);
   });
 });

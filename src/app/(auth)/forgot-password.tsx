@@ -70,7 +70,7 @@ export default function ForgotPasswordScreen() {
       <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Choose a new password" back />
         <Text className="font-body text-body text-ink">
-          If <Text className="font-body-semibold">{resetSentTo}</Text> has a Kasuwa account, a code is on its way. Look in Spam too.
+          If <Text className="font-body-semibold">{resetSentTo}</Text> has a Ṣówóná account, a code is on its way. Look in Spam too.
         </Text>
         {problem ? <StatusCard tone="red" title={problem} /> : null}
         <TextField

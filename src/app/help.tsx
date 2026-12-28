@@ -9,9 +9,9 @@ import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 export default function HelpScreen() {
-  const owner = useSession().role === 'owner';
-  const guides = forRole(GUIDES, owner);
-  const questions = forRole(QUESTIONS, owner).length;
+  const { role } = useSession();
+  const guides = forRole(GUIDES, role);
+  const questions = forRole(QUESTIONS, role).length;
 
   return (
     <SafeAreaView className="flex-1 bg-paper">

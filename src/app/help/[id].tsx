@@ -9,8 +9,8 @@ import { useSession } from '@/lib/session';
 
 export default function HelpGuideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const owner = useSession().role === 'owner';
-  const guide = forRole(GUIDES, owner).find((g) => g.id === id);
+  const { role } = useSession();
+  const guide = forRole(GUIDES, role).find((g) => g.id === id);
 
   if (!guide) {
     return (

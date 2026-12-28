@@ -65,6 +65,8 @@ export type ItemMovement = {
   sold: number;
   /** Owner's selling price. */
   listPrice: Kobo;
+  /** What all of it comes to at the owner's prices, when that isn't pieces × price (sold by the carton). */
+  listTotal?: Kobo;
 };
 
 export type HandoverCheck = {
@@ -102,7 +104,7 @@ export function checkHandover(input: {
   collected?: Kobo;
 }): HandoverCheck {
   const { movements, recorded, priceChanges, payLater = 0, collected = 0 } = input;
-  const expected = sum(movements.map((m) => m.leftShelf * m.listPrice));
+  const expected = sum(movements.map((m) => m.listTotal ?? m.leftShelf * m.listPrice));
   const handedOver = input.handedOver.cash + input.handedOver.transfer + input.handedOver.pos;
 
   const shouldHave = expected - priceChanges - payLater + collected;

@@ -1,13 +1,13 @@
 /**
- * Typed access to the Kasuwa tokens for the few places that need raw values (icon colours, placeholder
+ * Typed access to the Ṣówóná tokens for the few places that need raw values (icon colours, placeholder
  * colours, native props that don't take a className). Everywhere else, use NativeWind classes.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const tokens = require('./tokens') as KasuwaTokens;
+const tokens = require('./tokens') as AppTokens;
 
 type Swatch = { DEFAULT: string; pressed?: string; tint: string; ink: string; line: string };
 
-export type KasuwaTokens = {
+export type AppTokens = {
   colors: {
     transparent: string;
     white: string;

@@ -13,7 +13,7 @@ import { AppState } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
 
-import { applyRecords, type SyncWho } from './sync';
+import { accessOf, applyRecords, keepAllowed, recordKey, toRecords, type SyncWho } from './sync';
 import { syncRound, unsentRecords, type FetchedRecord, type SyncMemory, type SyncServer } from './syncRound';
 import type { ShopData } from './types';
 
@@ -81,6 +81,23 @@ export function useShopSync(input: {
       const s = saved.current;
       setStatus((st) => ({ ...st, state: 'sending' }));
 
+      // The owner changed what this person may see: take off what they may not, and fetch from the beginning.
+      const access = accessOf(who);
+      if (s.access !== access) {
+        // Phones from before managers existed have nothing noted; owners and salespeople see what they always did.
+        if (s.access || who.isManager) {
+          setData((d) => keepAllowed(d, who));
+          rawRef.current = keepAllowed(rawRef.current, who);
+          // Forget only what was taken off, so those records count as new if they come back.
+          const kept = new Set(toRecords(rawRef.current, { ...who, isOwner: true }).map(recordKey));
+          for (const k of Object.keys(s.pushed)) if (!kept.has(k)) delete s.pushed[k];
+          s.pulledUpTo = null;
+          s.settled = false;
+          refused.current.clear();
+        }
+        s.access = access;
+      }
+
       // Fetch, then send.
       const { accepted, trouble } = await syncRound({
         who,
@@ -98,8 +115,8 @@ export function useShopSync(input: {
       await AsyncStorage.setItem(key, JSON.stringify(s));
       if (trouble) throw trouble;
 
-      // Staff phones: pieces left, worked out by Supabase.
-      if (!who.isOwner) {
+      // Phones that can't see every sale and delivery: pieces left, worked out by Supabase.
+      if (!who.isOwner && !who.seesMoney) {
         const { data, error } = await supabase.rpc('shop_stock', { target: who.shopId });
         if (error) throw error;
         const pieces: Record<string, number> = {};

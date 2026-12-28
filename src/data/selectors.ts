@@ -12,7 +12,14 @@ import {
   type CountReview,
   customerBalance,
   DAYS_BEFORE_RANKINGS,
+  countText,
   familyShares,
+  lineCountText,
+  lineDiscount,
+  lineListTotal,
+  linePriceChanged,
+  lineTotal,
+  saleTotal,
   notSelling,
   payLaterAmount,
   rankItems,
@@ -141,7 +148,7 @@ export function topSellers(data: ShopData, from: Date, limit = 3, to?: Date): To
   for (const s of keptSales(salesBetween(data, from, to))) {
     for (const l of s.lines) {
       const t = totals.get(l.itemId) ?? { qty: 0, value: 0 };
-      totals.set(l.itemId, { qty: t.qty + l.qty, value: t.value + l.qty * l.unitPrice });
+      totals.set(l.itemId, { qty: t.qty + l.qty, value: t.value + lineTotal(l) });
     }
   }
   return [...totals]
@@ -156,12 +163,12 @@ export function saleItemsText(data: ShopData, sale: Sale): string {
   return sale.lines
     .map((l) => {
       const item = findItem(data, l.itemId);
-      return `${item ? itemTitle(data, item) : 'Item'} ×${l.qty}`;
+      return `${item ? itemTitle(data, item) : 'Item'} ×${lineCountText(l)}`;
     })
     .join(', ');
 }
 
-export const saleTotalOf = (sale: Sale): Kobo => sum(sale.lines.map((l) => l.qty * l.unitPrice));
+export const saleTotalOf = (sale: Sale): Kobo => saleTotal(sale.lines);
 
 const METHOD_LABEL = { cash: 'Cash', transfer: 'Transfer', pos: 'POS', later: 'Pay later' } as const;
 
@@ -170,7 +177,7 @@ export const paymentText = (sale: Sale) => sale.payments.map((p) => METHOD_LABEL
 
 export const methodLabel = (m: keyof typeof METHOD_LABEL) => METHOD_LABEL[m];
 
-export const hasPriceChange = (sale: Sale) => sale.lines.some((l) => l.unitPrice !== l.listPrice);
+export const hasPriceChange = (sale: Sale) => sale.lines.some(linePriceChanged);
 
 export function periodPayments(data: ShopData, period: Period, now: Date) {
   return paymentBreakdown(salesBetween(data, periodStart(period, now)));
@@ -220,11 +227,11 @@ export function saleChangeText(data: ShopData, change: SaleChange): string {
     ps.length === 1 ? METHOD_LABEL[ps[0].method] : ps.map((p) => `${METHOD_LABEL[p.method]} ${formatKobo(p.amount)}`).join(' + ');
   switch (change.kind) {
     case 'qty':
-      return `${name(change.itemId)}: ${change.from} → ${change.to}`;
+      return `${name(change.itemId)}: ${countText(change.from, change.packWord)} → ${countText(change.to, change.packWord)}`;
     case 'removed':
-      return `${name(change.itemId)}: removed (${change.qty})`;
+      return `${name(change.itemId)}: removed (${countText(change.qty, change.packWord)})`;
     case 'price':
-      return `${name(change.itemId)}: ${formatKobo(change.from)} → ${formatKobo(change.to)} each`;
+      return `${name(change.itemId)}: ${formatKobo(change.from)} → ${formatKobo(change.to)} ${change.packWord ? `a ${change.packWord}` : 'each'}`;
     case 'payment':
       return `Paid ${paid(change.from)} → ${paid(change.to)}`;
     case 'total':
@@ -285,7 +292,7 @@ export function itemsSold(data: ShopData, sales: readonly Sale[]) {
   for (const s of keptSales(sales))
     for (const l of s.lines) {
       const row = byItem.get(l.itemId) ?? { qty: 0, value: 0 };
-      byItem.set(l.itemId, { qty: row.qty + l.qty, value: row.value + l.qty * l.unitPrice });
+      byItem.set(l.itemId, { qty: row.qty + l.qty, value: row.value + lineTotal(l) });
     }
   return [...byItem].map(([itemId, row]) => {
     const item = findItem(data, itemId);
@@ -318,8 +325,8 @@ export function handoverSummary(data: ShopData, h: Handover): HandoverSummary {
   const kept = keptSales(sales);
   const sold = soldByMethod(kept);
   const lines = kept.flatMap((s) => s.lines);
-  const movements = lines.map((l) => ({ itemId: l.itemId, leftShelf: l.qty, sold: l.qty, listPrice: l.listPrice }));
-  const expected = sum(lines.map((l) => l.qty * l.listPrice));
+  const movements = lines.map((l) => ({ itemId: l.itemId, leftShelf: l.qty, sold: l.qty, listPrice: l.listPrice, listTotal: lineListTotal(l) }));
+  const expected = sum(lines.map(lineListTotal));
   const recorded = sum(kept.map(saleTotalOf));
   const collectedPayments = paymentsInHandover(data, h);
   const collected = collectedByMethod(collectedPayments);
@@ -337,7 +344,7 @@ export function handoverSummary(data: ShopData, h: Handover): HandoverSummary {
       payLater: sold.later,
       collected: collected.cash + collected.transfer + collected.pos,
     }),
-    priceChangeCount: lines.filter((l) => l.unitPrice !== l.listPrice).length,
+    priceChangeCount: lines.filter(linePriceChanged).length,
     editedCount: sales.filter(wasEdited).length,
     collected,
     collectedPayments,
@@ -392,7 +399,7 @@ export function staffMonthSummary(data: ShopData, staffId: string, now: Date) {
     ...staffMonth(checked.map((d) => ({ status: d.status === 'not-sent' ? 'matches' : d.status, moneyMissing: d.moneyMissing }))),
     total: sum(monthSales.map(saleTotalOf)),
     sellingDays: days.filter((d) => d.sales > 0).length,
-    discounts: sum(lines.filter((l) => l.unitPrice < l.listPrice).map((l) => (l.listPrice - l.unitPrice) * l.qty)),
+    discounts: sum(lines.map(lineDiscount)),
     edited: monthSales.filter(wasEdited).length,
   };
 }
@@ -522,7 +529,7 @@ export function monthlySummary(data: ShopData, monthStart: Date, now: Date, with
           .filter((p) => p.role !== 'owner' && p.active)
           .map((p) => ({ person: p, month: staffMonthSummary(data, p.id, last) }))
       : [],
-    discounts: sum(lines.filter((l) => l.unitPrice < l.listPrice).map((l) => (l.listPrice - l.unitPrice) * l.qty)),
+    discounts: sum(lines.map(lineDiscount)),
     priceChanges: data.priceChanges.filter((c) => inMonth(c.at)).sort((a, b) => b.at.getTime() - a.at.getTime()),
   };
 }
@@ -531,7 +538,7 @@ export type MonthlySummary = ReturnType<typeof monthlySummary>;
 
 /** "₦4,500 missing" / "Money matched" / "No sales" for one handover check. */
 export function handoverLine(check: Pick<HandoverCheck, 'status' | 'moneyMissing' | 'over'>) {
-  if (check.status === 'money-missing') return `${formatKobo(check.moneyMissing)} short of the sales`;
+  if (check.status === 'money-missing') return `${formatKobo(check.moneyMissing)} missing`;
   if (check.status === 'over') return `${formatKobo(check.over)} more than the sales`;
   if (check.status === 'no-sales') return 'No sales';
   return 'Money matched';
@@ -580,7 +587,7 @@ export type FeedEntry = {
   byId: string;
   /** Still waiting for the owner to do something. */
   open: boolean;
-  /** One plain line under the title: "₦2,000 short of the sales", "₦600 sale". */
+  /** One plain line under the title: "₦2,000 missing", "₦600 sale". */
   detail: string;
   /** The handover or sale it opens; counts open the review screen. */
   targetId?: string;

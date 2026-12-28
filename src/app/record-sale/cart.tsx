@@ -13,7 +13,7 @@ import { reasonLabel } from '@/data/labels';
 import { findItem, itemTitle } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { CartLine } from '@/data/types';
-import { needsCustomer, saleTotal, shelfWarning } from '@/domain';
+import { countText, lineCount, lineCountText, lineKey, linePrice, lineTotal, needsCustomer, saleTotal, shelfWarning } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/time';
@@ -21,7 +21,7 @@ import { colors } from '@/theme';
 
 export default function CartScreen() {
   const { data, cart, setCartQty, setCartPrice, recordSale } = useShop();
-  const { role, personId, personName } = useSession();
+  const { role, managesStock, personId, personName } = useSession();
   const [payDraft, setPayDraft] = useState(NEW_PAYMENT);
   const [editing, setEditing] = useState<CartLine | null>(null);
   const now = useNow();
@@ -52,26 +52,35 @@ export default function CartScreen() {
         {cart.map((line) => {
           const item = findItem(data, line.itemId);
           if (!item) return null;
-          const changed = line.unitPrice !== item.sellingPrice;
-          const lowered = line.unitPrice < item.sellingPrice;
-          const shelf = shelfWarning(line.qty, item.pieces);
+          const key = lineKey(line);
+          const price = linePrice(line);
+          const ownersPrice = line.pack?.listPrice ?? item.sellingPrice;
+          const each = line.pack ? `a ${line.pack.word}` : 'each';
+          const title = `${itemTitle(data, item)}${line.pack ? ` · ${line.pack.word}` : ''}`;
+          const changed = price !== ownersPrice;
+          const lowered = price < ownersPrice;
+          // Cartons and pieces of the same product come off the same shelf.
+          const shelf = shelfWarning(cart.reduce((t, l) => t + (l.itemId === line.itemId ? l.qty : 0), 0), item.pieces);
           return (
-            <Card key={line.itemId} className={lowered ? 'border-2 border-amber' : ''}>
+            <Card key={key} className={lowered ? 'border-2 border-amber' : ''}>
               <View className="flex-row items-center gap-2">
-                <Text className="flex-1 font-label text-label text-ink">{itemTitle(data, item)}</Text>
-                <QuantityStepper value={line.qty} onChange={(q) => setCartQty(line.itemId, q)} label={`How many ${itemTitle(data, item)}`} />
+                <View className="flex-1">
+                  <Text className="font-label text-label text-ink">{title}</Text>
+                  {line.pack ? <Text className="font-body text-small text-ink-muted">{lineCountText(line)} = {countText(line.qty, 'piece')}</Text> : null}
+                </View>
+                <QuantityStepper value={lineCount(line)} onChange={(q) => setCartQty(key, q)} label={`How many ${title}`} />
               </View>
               <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Price ${formatKobo(line.unitPrice)} each. Change price`}
+                  accessibilityLabel={`Price ${formatKobo(price)} ${each}. Change price`}
                   onPress={() => setEditing(line)}
                   className="min-h-tap flex-row items-center gap-1.5 rounded-sm active:bg-paper-sunk">
-                  <Text className="font-label text-label text-green-ink">{formatKobo(line.unitPrice)} each</Text>
-                  {changed ? <Text className="font-body text-small text-ink-muted">(was {formatKobo(item.sellingPrice)})</Text> : null}
+                  <Text className="font-label text-label text-green-ink">{formatKobo(price)} {each}</Text>
+                  {changed ? <Text className="font-body text-small text-ink-muted">(was {formatKobo(ownersPrice)})</Text> : null}
                   <Icon name="tag" size={16} color={colors.green.ink} />
                 </Pressable>
-                <NairaText amount={line.qty * line.unitPrice} size="label" />
+                <NairaText amount={lineTotal(line)} size="label" />
               </View>
               {changed && line.priceChangeReason ? (
                 <Text className="self-start rounded-full bg-amber-tint px-2 py-0.5 font-label text-caption text-amber-ink">
@@ -81,7 +90,7 @@ export default function CartScreen() {
               {shelf.warn ? (
                 <StatusCard
                   tone="amber"
-                  title={role === 'owner' ? `Only ${shelf.piecesLeft} left in stock` : 'Running low'}
+                  title={managesStock ? `Only ${shelf.piecesLeft} left in stock` : 'Running low'}
                   message="Check the shelf before you confirm."
                 />
               ) : null}
@@ -109,15 +118,17 @@ export default function CartScreen() {
 
       {editing ? (
         <PriceSheet
-          item={findItem(data, editing.itemId)!}
+          listPrice={editing.pack?.listPrice ?? findItem(data, editing.itemId)!.sellingPrice}
+          cost={findItem(data, editing.itemId)!.avgCost * (editing.pack?.size ?? 1)}
+          packWord={editing.pack?.word}
           title={itemTitle(data, findItem(data, editing.itemId)!)}
-          price={editing.unitPrice}
+          price={linePrice(editing)}
           reason={editing.priceChangeReason}
-          qty={editing.qty}
+          qty={lineCount(editing)}
           byOwner={role === 'owner'}
           onClose={() => setEditing(null)}
           onSave={(price, reason) => {
-            setCartPrice(editing.itemId, price, reason);
+            setCartPrice(lineKey(editing), price, reason);
             setEditing(null);
           }}
         />

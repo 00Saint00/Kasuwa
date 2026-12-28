@@ -204,7 +204,7 @@ export default function MonthlySummaryScreen() {
                   className="min-h-tap gap-0.5 rounded-sm py-1 active:bg-paper-sunk">
                   <Text className="font-label text-label text-ink">{itemTitle(data, item)}</Text>
                   <Text className="font-body text-small text-ink">
-                    {formatKobo(c.from)} → {formatKobo(c.to)} on {formatDate(c.at)}
+                    {formatKobo(c.from)} → {formatKobo(c.to)} {c.packWord ? `a ${c.packWord} ` : ''}on {formatDate(c.at)}
                   </Text>
                   {c.why ? <Text className="font-body text-small text-ink-muted">Why: {c.why}</Text> : null}
                 </Pressable>
@@ -286,7 +286,7 @@ function SharePicture({ data, monthName, m }: { data: ShopData; monthName: strin
           ))}
         </View>
       ) : null}
-      <Text className="text-center font-body text-small text-ink-muted">Made with Kasuwa</Text>
+      <Text className="text-center font-body text-small text-ink-muted">Made with Ṣówóná</Text>
     </View>
   );
 }
@@ -305,6 +305,6 @@ function shareText(data: ShopData, monthName: string, m: MonthlySummary): string
     `Stock on shelf is worth: ${formatKobo(m.stockWorth)}`,
     ...(top.length ? ['', 'Top items:', ...top] : []),
     '',
-    'Sent from Kasuwa',
+    'Sent from Ṣówóná',
   ].join('\n');
 }

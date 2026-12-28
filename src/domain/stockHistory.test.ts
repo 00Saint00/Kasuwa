@@ -59,6 +59,12 @@ describe('stock from history', () => {
     assert.deepEqual(costs, { s1: naira(230), s3: naira(255) });
   });
 
+  test('replay collects the buying price at a count, so missing pieces are valued without anyone sending a cost', () => {
+    const costs: Record<string, number> = {};
+    replayStock([...events, { at: t(14), itemId: 'milo', kind: 'adjust', delta: -2, ref: 'check' }], {}, costs);
+    assert.equal(costs.check, naira(255));
+  });
+
   test('demo items can start with stock outside the history', () => {
     const start = { b: { pieces: 12, avgCost: naira(100), lastCost: naira(100) } };
     assert.equal(replayStock([{ at: t(9), itemId: 'b', kind: 'out', pieces: 2 }], start).b.pieces, 10);

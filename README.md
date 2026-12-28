@@ -1,4 +1,4 @@
-# Kasuwa
+# Ṣówóná
 
 Stock and sales app for Nigerian shopkeepers — React Native (Expo SDK 58) + Supabase.
 Product plan: [PLAN.md](PLAN.md). Designs (source of truth for the look): [designs/](designs/).

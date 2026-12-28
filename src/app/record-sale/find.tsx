@@ -9,19 +9,20 @@ import { Button, Chip, EmptyState, Icon, ScreenHeader, SearchField } from '@/com
 import { frequentItems, itemTitle, levelOf } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { useSession } from '@/lib/session';
-import { saleTotal } from '@/domain';
+import { lineCountText, saleTotal } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { colors } from '@/theme';
 
 export default function FindItemScreen() {
   const { data, cart, addToCart } = useShop();
   // Staff see In stock / Running low / Out, not the exact number, so stock counts stay blind.
-  const owner = useSession().role === 'owner';
+  const { managesStock } = useSession();
   const now = useNow();
   const [query, setQuery] = useState('');
 
   const frequent = useMemo(() => frequentItems(data, now), [data, now]);
-  const inCart = (id: string) => cart.find((l) => l.itemId === id)?.qty ?? 0;
+  // "3", or "3 + 1 carton" when they are buying both ways.
+  const inCart = (id: string) => cart.filter((l) => l.itemId === id).map(lineCountText).join(' + ');
   const cartCount = cart.reduce((t, l) => t + l.qty, 0);
 
   const q = query.trim().toLowerCase();
@@ -73,35 +74,49 @@ export default function FindItemScreen() {
                 return (
                   <View
                     key={i.id}
-                    className={`min-h-14 flex-row items-center gap-3 rounded-card border border-paper-line px-3 py-2 ${out ? 'bg-paper-sunk' : 'bg-paper-card'}`}>
-                    <ItemIcon dim={out} />
-                    <View className="flex-1">
-                      <Text className={`font-body-semibold text-body ${out ? 'text-ink-muted' : 'text-ink'}`} numberOfLines={1}>
-                        {i.name}
-                      </Text>
-                      <Text className={`font-body text-small ${out ? 'text-red-ink' : levelOf(i) === 'low' ? 'text-amber-ink' : 'text-ink-muted'}`}>
-                        {formatKobo(i.sellingPrice)} each ·{' '}
-                        {out
-                          ? owner
-                            ? '0 left · Out of stock'
-                            : 'Out of stock'
-                          : owner
-                            ? `${i.pieces} left${levelOf(i) === 'low' ? ' · Low' : ''}`
-                            : levelOf(i) === 'low'
-                              ? 'Running low'
-                              : 'In stock'}
-                        {qty ? ` · ${qty} in cart` : ''}
-                      </Text>
+                    className={`gap-2 rounded-card border border-paper-line px-3 py-2 ${out ? 'bg-paper-sunk' : 'bg-paper-card'}`}>
+                    <View className="min-h-10 flex-row items-center gap-3">
+                      <ItemIcon dim={out} />
+                      <View className="flex-1">
+                        <Text className={`font-body-semibold text-body ${out ? 'text-ink-muted' : 'text-ink'}`} numberOfLines={1}>
+                          {i.name}
+                        </Text>
+                        <Text className={`font-body text-small ${out ? 'text-red-ink' : levelOf(i) === 'low' ? 'text-amber-ink' : 'text-ink-muted'}`}>
+                          {formatKobo(i.sellingPrice)} each ·{' '}
+                          {out
+                            ? managesStock
+                              ? '0 left · Out of stock'
+                              : 'Out of stock'
+                            : managesStock
+                              ? `${i.pieces} left${levelOf(i) === 'low' ? ' · Low' : ''}`
+                              : levelOf(i) === 'low'
+                                ? 'Running low'
+                                : 'In stock'}
+                          {qty ? ` · ${qty} in cart` : ''}
+                        </Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={out ? `${itemTitle(data, i)} is out of stock` : `Add ${itemTitle(data, i)}`}
+                        accessibilityState={{ disabled: out }}
+                        disabled={out}
+                        onPress={() => addToCart(i.id)}
+                        className={`h-tap w-tap items-center justify-center rounded-sm ${out ? 'bg-paper-line' : 'bg-green active:bg-green-pressed'}`}>
+                        <Icon name="plus" size={24} color={out ? colors.ink.disabled : colors.white} />
+                      </Pressable>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={out ? `${itemTitle(data, i)} is out of stock` : `Add ${itemTitle(data, i)}`}
-                      accessibilityState={{ disabled: out }}
-                      disabled={out}
-                      onPress={() => addToCart(i.id)}
-                      className={`h-tap w-tap items-center justify-center rounded-sm ${out ? 'bg-paper-line' : 'bg-green active:bg-green-pressed'}`}>
-                      <Icon name="plus" size={24} color={out ? colors.ink.disabled : colors.white} />
-                    </Pressable>
+                    {i.packPrice && !out ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Add a ${i.packWord} of ${itemTitle(data, i)}, ${i.piecesPerPack} pieces, ${formatKobo(i.packPrice)}`}
+                        onPress={() => addToCart(i.id, true)}
+                        className="min-h-tap flex-row items-center justify-center gap-2 rounded-sm bg-green-tint px-3 active:bg-green-line">
+                        <Icon name="plus" size={18} color={colors.green.ink} />
+                        <Text className="font-label text-label text-green-ink">
+                          {`${i.packWord[0].toUpperCase()}${i.packWord.slice(1)} of ${i.piecesPerPack} · ${formatKobo(i.packPrice)}`}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 );
               })}

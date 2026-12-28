@@ -9,8 +9,8 @@ import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 export default function HelpQuestionsScreen() {
-  const owner = useSession().role === 'owner';
-  const questions = forRole(QUESTIONS, owner);
+  const { role } = useSession();
+  const questions = forRole(QUESTIONS, role);
   const [open, setOpen] = useState<number | null>(null);
 
   return (

@@ -1,5 +1,5 @@
 /**
- * Screen 25 — Add or edit staff: name, phone (to join from their own phone), role, a 4-digit PIN for a shared
+ * Screen 25 — Add or edit staff: name, phone, role, a 4-digit PIN for a shared
  * shop phone, and for managers only whether they can see buying prices and profit.
  * Each person needs a phone number or a PIN to get in. Adding the first person switches staff mode on.
  * Deactivating keeps every sale and handover they made.
@@ -135,7 +135,7 @@ export default function EditStaffScreen() {
           keyboardType="phone-pad"
           inputMode="tel"
           autoComplete="off"
-          helper={`With this number, ${firstName} can use Kasuwa on their own phone.`}
+          helper={`So you can reach them. To use Ṣówóná on their own phone, ${firstName} needs a join code: save first, then open their name and tap Edit.`}
           error={phoneError}
         />
 
@@ -144,7 +144,7 @@ export default function EditStaffScreen() {
           <ChipGroup label="Role" options={ROLES} value={role} onChange={setRole} />
           <Text className="font-body text-small text-ink-muted">
             {role === 'manager'
-              ? 'A manager can add stock, record sales and do the stock check.'
+              ? 'A manager can add stock, set prices, record sales and do the stock check.'
               : 'A salesperson records sales and sends the end of day. They never see your money.'}
           </Text>
         </View>
@@ -226,7 +226,7 @@ export default function EditStaffScreen() {
         <ConfirmDialog
           visible={confirmDeactivate}
           title={`Deactivate ${person.name}?`}
-          message="They won't be able to get into the app. Their past sales and handovers stay in your records."
+          message="They are locked out as soon as both phones have data. Their past sales and handovers stay in your records."
           cancelLabel="Cancel"
           confirmLabel="Deactivate"
           destructive

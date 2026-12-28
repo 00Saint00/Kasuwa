@@ -3,7 +3,7 @@
  * their end-of-day handover. They can never delete a sale — they ask the owner to void it.
  * Every fix keeps the "before" so the owner sees exactly what changed.
  */
-import { checkPayments, saleTotal, type Payment, type PaymentCheck, type SaleLine } from './sale.ts';
+import { checkPayments, lineCount, lineKey, linePrice, saleTotal, type Payment, type PaymentCheck, type SaleLine } from './sale.ts';
 import type { Kobo } from './money.ts';
 
 export const SALE_EDIT_REASONS = ['wrong-quantity', 'wrong-price', 'wrong-payment', 'customer-returned', 'other'] as const;
@@ -44,9 +44,10 @@ export function canEditSale(input: {
 }
 
 export type SaleChange =
-  | { kind: 'qty'; itemId: string; from: number; to: number }
-  | { kind: 'removed'; itemId: string; qty: number }
-  | { kind: 'price'; itemId: string; from: Kobo; to: Kobo }
+  // `packWord` is set when it was sold by the carton: the numbers and prices are then cartons.
+  | { kind: 'qty'; itemId: string; packWord?: string; from: number; to: number }
+  | { kind: 'removed'; itemId: string; packWord?: string; qty: number }
+  | { kind: 'price'; itemId: string; packWord?: string; from: Kobo; to: Kobo }
   | { kind: 'payment'; from: Payment[]; to: Payment[] }
   | { kind: 'total'; from: Kobo; to: Kobo };
 
@@ -60,13 +61,14 @@ export function describeSaleEdit(
 ): SaleChange[] {
   const changes: SaleChange[] = [];
   for (const b of before.lines) {
-    const a = after.lines.find((l) => l.itemId === b.itemId);
+    const a = after.lines.find((l) => lineKey(l) === lineKey(b));
+    const which = { itemId: b.itemId, ...(b.pack ? { packWord: b.pack.word } : {}) };
     if (!a) {
-      changes.push({ kind: 'removed', itemId: b.itemId, qty: b.qty });
+      changes.push({ kind: 'removed', ...which, qty: lineCount(b) });
       continue;
     }
-    if (a.qty !== b.qty) changes.push({ kind: 'qty', itemId: b.itemId, from: b.qty, to: a.qty });
-    if (a.unitPrice !== b.unitPrice) changes.push({ kind: 'price', itemId: b.itemId, from: b.unitPrice, to: a.unitPrice });
+    if (a.qty !== b.qty) changes.push({ kind: 'qty', ...which, from: lineCount(b), to: lineCount(a) });
+    if (linePrice(a) !== linePrice(b)) changes.push({ kind: 'price', ...which, from: linePrice(b), to: linePrice(a) });
   }
   // Paid all in one way, still the same way: only the amount followed the total, which is shown below.
   const sameSingleMethod =
@@ -101,8 +103,8 @@ export function checkSaleEdit(
   const result = (problem?: SaleEditCheck['problem']): SaleEditCheck => ({ ok: !problem, changes, payment, problem });
 
   if (after.lines.length === 0) return result('no-items');
-  if (after.lines.some((l) => !Number.isInteger(l.qty) || l.qty <= 0)) return result('not-whole-pieces');
-  if (after.lines.some((a) => !before.lines.some((b) => b.itemId === a.itemId))) return result('added-items');
+  if (after.lines.some((l) => !Number.isInteger(l.qty) || !Number.isInteger(lineCount(l)) || l.qty <= 0)) return result('not-whole-pieces');
+  if (after.lines.some((a) => !before.lines.some((b) => lineKey(b) === lineKey(a)))) return result('added-items');
   if (changes.length === 0) return result('nothing-changed');
   if (!payment.ok) return result('payments');
   if (!reason) return result('choose-a-reason');

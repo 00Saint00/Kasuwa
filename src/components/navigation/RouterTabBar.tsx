@@ -3,7 +3,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { BottomTabBar, type TabItem } from '@/components/ui';
 
 /**
- * Plugs Kasuwa's BottomTabBar into Expo Router's <Tabs tabBar={...}>.
+ * Plugs Ṣówóná's BottomTabBar into Expo Router's <Tabs tabBar={...}>.
  * Only routes listed in `tabs` are shown, so hidden or guarded routes never appear as tabs.
  */
 export function createRouterTabBar(tabs: readonly TabItem[]) {

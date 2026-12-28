@@ -1,4 +1,4 @@
-/** Screen 10 — Product detail (owner and managers only: shows the buying price). */
+/** Screen 10 — Product detail (owner and managers; money only for those who may see it). */
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { Button, Card, EmptyState, ScreenHeader, StatTile, StatusCard } from '@/
 import { differenceReasonLabel } from '@/data/labels';
 import { findItem, itemTitle, levelOf, personName, piecesSold } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
-import { describePieces } from '@/domain';
+import { describePieces, lineCountText } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { daysAgo, formatDate, formatTime, relativeDay } from '@/lib/time';
@@ -16,16 +16,16 @@ import { daysAgo, formatDate, formatTime, relativeDay } from '@/lib/time';
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, startStockCheck } = useShop();
-  const { role } = useSession();
+  const { managesStock, seesMoney, personId } = useSession();
   const now = useNow();
   const item = findItem(data, id);
   const history = data.priceChanges.filter((p) => p.itemId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
 
-  if (role !== 'owner') {
+  if (!managesStock) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title="Product" back />
-        <StatusCard tone="grey" icon="lock" title="Only the owner can see this" message="Buying prices and profit stay on the owner's login." className="mt-4" />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can see this" className="mt-4" />
       </SafeAreaView>
     );
   }
@@ -39,18 +39,20 @@ export default function ProductScreen() {
     );
   }
 
+  // Without the money switch, a manager's phone holds only their own sales, deliveries and checks.
+  const mine = (byId: string) => seesMoney || byId === personId;
   const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
   const sold30 = piecesSold(data, item.id, daysAgo(now, 30));
 
   const activity = [
     ...data.sales
-      .filter((s) => !s.voided && s.lines.some((l) => l.itemId === item.id))
+      .filter((s) => !s.voided && mine(s.staffId) && s.lines.some((l) => l.itemId === item.id))
       .map((s) => ({
         at: s.at,
-        text: `Sold ${s.lines.find((l) => l.itemId === item.id)!.qty} · ${personName(data, s.staffId)}`,
+        text: `Sold ${s.lines.filter((l) => l.itemId === item.id).map(lineCountText).join(' + ')} · ${personName(data, s.staffId)}`,
         added: false,
       })),
-    ...data.stockChecks.flatMap((c) =>
+    ...data.stockChecks.filter((c) => mine(c.byId)).flatMap((c) =>
       c.rows
         .filter((r) => r.itemId === item.id && r.counted !== r.recorded)
         .map((r) => ({
@@ -60,7 +62,7 @@ export default function ProductScreen() {
         })),
     ),
     ...data.batches
-      .filter((b) => b.itemId === item.id)
+      .filter((b) => b.itemId === item.id && mine(b.byId))
       .map((b) => ({ at: b.at, text: `Added ${describePieces(b.pieces, item.piecesPerPack, item.packWord)} (${b.pieces})`, added: true })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
@@ -92,16 +94,16 @@ export default function ProductScreen() {
         </Card>
 
         <View className="flex-row gap-3">
-          <StatTile size="sm" label="Buying price" value={`${formatKobo(item.avgCost)} each`} />
-          <StatTile size="sm" label="Selling price" value={`${formatKobo(item.sellingPrice)} each`} />
+          {seesMoney ? <StatTile size="sm" label="Buying price" value={`${formatKobo(item.avgCost)} each`} /> : null}
+          <StatTile size="sm" label="Selling price" value={`${formatKobo(item.sellingPrice)} each`} hint={item.packPrice ? `${formatKobo(item.packPrice)} a ${item.packWord}` : undefined} />
         </View>
-        <StatTile size="sm" label="Stock on shelf is worth" amount={Math.max(item.pieces, 0) * item.sellingPrice} />
+        {seesMoney ? <StatTile size="sm" label="Stock on shelf is worth" amount={Math.max(item.pieces, 0) * item.sellingPrice} /> : null}
         <View className="flex-row gap-3">
           <StatTile size="sm" label="Warn me at" value={`${item.lowStockLevel} pieces`} />
-          <StatTile size="sm" label="Sold (30 days)" value={String(sold30)} />
+          {seesMoney ? <StatTile size="sm" label="Sold (30 days)" value={String(sold30)} /> : null}
         </View>
 
-        <Card title="Recent activity">
+        <Card title={seesMoney ? 'Recent activity' : 'What you did lately'}>
           {activity.length === 0 ? (
             <Text className="font-body text-body text-ink-muted">Nothing yet.</Text>
           ) : (
@@ -119,12 +121,12 @@ export default function ProductScreen() {
           )}
         </Card>
 
-        {history.length ? (
+        {seesMoney && history.length ? (
           <Card title="Price history">
             {history.map((p) => (
               <View key={p.id} className="gap-0.5">
                 <Text className="font-body-semibold text-body text-ink">
-                  {formatDate(p.at)} · Selling price {formatKobo(p.from)} → {formatKobo(p.to)}
+                  {formatDate(p.at)} · {p.packWord ? `Price a ${p.packWord}` : 'Selling price'} {formatKobo(p.from)} → {formatKobo(p.to)}
                 </Text>
                 {p.why ? <Text className="font-body text-small text-ink-muted">{p.why}</Text> : null}
               </View>

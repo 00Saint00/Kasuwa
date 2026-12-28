@@ -15,7 +15,7 @@ import { EDIT_REASONS, reasonLabel } from '@/data/labels';
 import { findItem, isHandedOver, itemTitle, saleChangeText } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { SaleLineRecord } from '@/data/types';
-import { canEditSale, checkSaleEdit, saleTotal, type SaleEditReason } from '@/domain';
+import { canEditSale, checkSaleEdit, countText, lineCount, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal, saleTotal, withCount, withPrice, type SaleEditReason } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/time';
@@ -64,8 +64,8 @@ export default function FixSaleScreen() {
   const payments = paymentsFromDraft(total, payDraft);
   const check = checkSaleEdit(sale, { lines, payments }, reason);
   const canSave = check.ok && paymentReady(total, payDraft);
-  const setQty = (itemId: string, qty: number) =>
-    setLines((ls) => (qty <= 0 ? ls.filter((l) => l.itemId !== itemId) : ls.map((l) => (l.itemId === itemId ? { ...l, qty } : l))));
+  const setQty = (key: string, count: number) =>
+    setLines((ls) => (count <= 0 ? ls.filter((l) => lineKey(l) !== key) : ls.map((l) => (lineKey(l) === key ? withCount(l, count) : l))));
 
   const ask = allowed.needsOwner;
   const save = () => {
@@ -109,28 +109,30 @@ export default function FixSaleScreen() {
 
         {sale.lines.map((original) => {
           const item = findItem(data, original.itemId);
-          const line = lines.find((l) => l.itemId === original.itemId);
+          const line = lines.find((l) => lineKey(l) === lineKey(original));
           if (!item) return null;
-          const title = itemTitle(data, item);
+          const word = original.pack?.word;
+          const title = `${itemTitle(data, item)}${word ? ` · ${word}` : ''}`;
+          const each = word ? `a ${word}` : 'each';
           if (!line) {
             return (
-              <Card key={original.itemId} className="bg-paper-sunk">
+              <Card key={lineKey(original)} className="bg-paper-sunk">
                 <View className="flex-row items-center justify-between gap-2">
                   <Text className="flex-1 font-label text-label text-ink-muted line-through">{title}</Text>
                   <Button label="Put back" variant="link" onPress={() => setLines((ls) => [...ls, original])} />
                 </View>
-                <Text className="font-body text-small text-ink-muted">Taken off this sale. {original.qty} back on the shelf.</Text>
+                <Text className="font-body text-small text-ink-muted">Taken off this sale. {lineCountText(original)} back on the shelf.</Text>
               </Card>
             );
           }
           const lastLine = lines.length === 1;
           return (
-            <Card key={line.itemId}>
+            <Card key={lineKey(line)}>
               <View className="flex-row items-center gap-2">
                 <Text className="flex-1 font-label text-label text-ink">{title}</Text>
                 <QuantityStepper
-                  value={line.qty}
-                  onChange={(q) => setQty(line.itemId, q)}
+                  value={lineCount(line)}
+                  onChange={(q) => setQty(lineKey(line), q)}
                   min={lastLine ? 1 : 0}
                   label={`How many ${title}`}
                 />
@@ -138,26 +140,26 @@ export default function FixSaleScreen() {
               <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Price ${formatKobo(line.unitPrice)} each. Change price`}
+                  accessibilityLabel={`Price ${formatKobo(linePrice(line))} ${each}. Change price`}
                   onPress={() => setPricing(line)}
                   className="min-h-tap flex-row items-center gap-1.5 rounded-sm active:bg-paper-sunk">
-                  <Text className="font-label text-label text-green-ink">{formatKobo(line.unitPrice)} each</Text>
-                  {line.unitPrice !== line.listPrice ? (
-                    <Text className="font-body text-small text-ink-muted">(was {formatKobo(line.listPrice)})</Text>
+                  <Text className="font-label text-label text-green-ink">{formatKobo(linePrice(line))} {each}</Text>
+                  {linePriceChanged(line) ? (
+                    <Text className="font-body text-small text-ink-muted">(was {formatKobo(lineListPrice(line))})</Text>
                   ) : null}
                   <Icon name="tag" size={16} color={colors.green.ink} />
                 </Pressable>
-                <NairaText amount={line.qty * line.unitPrice} size="label" />
+                <NairaText amount={lineTotal(line)} size="label" />
               </View>
-              {line.unitPrice !== line.listPrice && line.priceChangeReason ? (
+              {linePriceChanged(line) && line.priceChangeReason ? (
                 <Text className="self-start rounded-full bg-amber-tint px-2 py-0.5 font-label text-caption text-amber-ink">
                   {reasonLabel(line.priceChangeReason)}
                 </Text>
               ) : null}
               {line.qty !== original.qty ? (
                 <Text className="font-body text-small text-ink-muted">
-                  Was {original.qty}.{' '}
-                  {line.qty < original.qty ? `${original.qty - line.qty} back on the shelf.` : `${line.qty - original.qty} more taken off the shelf.`}
+                  Was {lineCountText(original)}.{' '}
+                  {line.qty < original.qty ? `${countText(lineCount(original) - lineCount(line), word)} back on the shelf.` : `${countText(lineCount(line) - lineCount(original), word)} more taken off the shelf.`}
                 </Text>
               ) : null}
             </Card>
@@ -194,17 +196,19 @@ export default function FixSaleScreen() {
 
       {pricing ? (
         <PriceSheet
-          item={findItem(data, pricing.itemId)!}
+          listPrice={lineListPrice(pricing)}
+          cost={findItem(data, pricing.itemId)!.avgCost * (pricing.pack?.size ?? 1)}
+          packWord={pricing.pack?.word}
           title={itemTitle(data, findItem(data, pricing.itemId)!)}
-          price={pricing.unitPrice}
+          price={linePrice(pricing)}
           reason={pricing.priceChangeReason}
-          qty={pricing.qty}
+          qty={lineCount(pricing)}
           byOwner={byOwner}
           onClose={() => setPricing(null)}
           onSave={(price, why) => {
             setLines((ls) =>
               ls.map((l) =>
-                l.itemId === pricing.itemId ? { ...l, unitPrice: price, priceChangeReason: price !== l.listPrice ? why : undefined } : l,
+                lineKey(l) === lineKey(pricing) ? { ...withPrice(l, price), priceChangeReason: price !== lineListPrice(l) ? why : undefined } : l,
               ),
             );
             setPricing(null);

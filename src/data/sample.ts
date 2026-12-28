@@ -14,7 +14,7 @@ const people: Person[] = [
   { id: 'ngozi', name: 'Ngozi', role: 'owner', active: true, phone: '08031112222' },
   { id: 'amaka', name: 'Amaka', role: 'salesperson', active: true, phone: '08035551212', hasPin: true },
   { id: 'tunde', name: 'Tunde', role: 'salesperson', active: true, hasPin: true },
-  { id: 'bisi', name: 'Bisi', role: 'salesperson', active: true, phone: '08024445555' },
+  { id: 'bisi', name: 'Bisi', role: 'manager', active: true, phone: '08024445555' },
 ];
 
 const families: Family[] = [
@@ -303,7 +303,7 @@ export function createSampleShop(now: Date): ShopData {
  * A brand-new shop on this phone: just the person signed in, ready for the first products.
  * (Staff phones fill in from the owner's records once syncing is built.)
  */
-export function createEmptyShop(input: { shopName: string; me: { id: string; name: string; role: 'owner' | 'salesperson'; phone?: string } }): ShopData {
+export function createEmptyShop(input: { shopName: string; me: { id: string; name: string; role: 'owner' | 'manager' | 'salesperson'; phone?: string } }): ShopData {
   const owner = input.me.role === 'owner';
   return {
     shop: {

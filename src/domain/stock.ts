@@ -63,7 +63,7 @@ export type BuyingPriceChange =
 
 /**
  * Compares this batch's piece cost with the last one, so the owner sees it went up or down.
- * Kasuwa never suggests a selling price: the owner sets it.
+ * Ṣówóná never suggests a selling price: the owner sets it.
  */
 export function compareBuyingPrice(input: { lastCost: Kobo; newCost: Kobo; sellingPrice: Kobo }): BuyingPriceChange {
   const { lastCost, newCost, sellingPrice } = input;

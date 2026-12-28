@@ -4,6 +4,7 @@
  * Voided sales are left out. Pay later sales count: the goods left the shop.
  */
 import { sum, type Kobo } from './money.ts';
+import { lineTotal, type PackSale } from './sale.ts';
 
 /** No sale in this many days = "Not selling". The Stock tab filter uses the same number. */
 export const NOT_SELLING_DAYS = 21;
@@ -14,7 +15,7 @@ export const DAYS_BEFORE_RANKINGS = 7;
 export const SELLER_SORTS = ['most-sold', 'least-sold', 'most-money', 'most-profit'] as const;
 export type SellerSort = (typeof SELLER_SORTS)[number];
 
-export type SoldLine = { itemId: string; qty: number; unitPrice: Kobo; unitCost: Kobo };
+export type SoldLine = { itemId: string; qty: number; unitPrice: Kobo; unitCost: Kobo; pack?: PackSale };
 
 export type ItemRanking = {
   itemId: string;
@@ -36,7 +37,7 @@ export function rankItems(lines: readonly SoldLine[], itemIds: readonly string[]
   const totals = new Map<string, { qty: number; value: Kobo; profit: Kobo }>(itemIds.map((id) => [id, { qty: 0, value: 0, profit: 0 }]));
   for (const l of lines) {
     const t = totals.get(l.itemId) ?? { qty: 0, value: 0, profit: 0 };
-    totals.set(l.itemId, { qty: t.qty + l.qty, value: t.value + l.qty * l.unitPrice, profit: t.profit + l.qty * (l.unitPrice - l.unitCost) });
+    totals.set(l.itemId, { qty: t.qty + l.qty, value: t.value + lineTotal(l), profit: t.profit + lineTotal(l) - l.qty * l.unitCost });
   }
   const key: Record<SellerSort, (r: { qty: number; value: Kobo; profit: Kobo }) => number> = {
     'most-sold': (r) => -r.qty,

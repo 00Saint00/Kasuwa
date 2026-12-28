@@ -76,7 +76,7 @@ function ShopForAccount({ children }: { children: React.ReactNode }) {
   // Real shops sync with Supabase; the demo never does.
   const m = account.status === 'signed-in' ? account.membership : null;
   const sync = useMemo(
-    () => (m ? { shopId: m.shopId, personId: m.personId, isOwner: m.role === 'owner' } : undefined),
+    () => (m ? { shopId: m.shopId, personId: m.personId, isOwner: m.role === 'owner', isManager: m.role === 'manager', seesMoney: m.seesMoney } : undefined),
     [m],
   );
 
@@ -89,7 +89,7 @@ function ShopForAccount({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Signed out: only the welcome screens. Signed in: owners and salespeople get completely separate tab groups,
+ * Signed out: only the welcome screens. Signed in: the owner and staff (managers too) get completely separate tab groups,
  * so staff never load an owner screen.
  */
 function RootStack() {
@@ -105,7 +105,7 @@ function RootStack() {
       <Stack.Protected guard={inShop && role === 'owner'}>
         <Stack.Screen name="(owner)" />
       </Stack.Protected>
-      <Stack.Protected guard={inShop && role === 'salesperson'}>
+      <Stack.Protected guard={inShop && role !== 'owner'}>
         <Stack.Screen name="(staff)" />
       </Stack.Protected>
       <Stack.Screen name="components" />

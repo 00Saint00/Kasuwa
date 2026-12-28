@@ -71,7 +71,7 @@ export default function SignUpScreen() {
 
       <View className="gap-1 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
         <Button label={busy ? 'Making your shop…' : 'Make my shop'} icon="check-circle" disabled={!ready || busy} onPress={save} />
-        <Text className="text-center font-body text-small text-ink-muted">Free while Kasuwa is being tested.</Text>
+        <Text className="text-center font-body text-small text-ink-muted">Free while Ṣówóná is being tested.</Text>
       </View>
     </SafeAreaView>
   );

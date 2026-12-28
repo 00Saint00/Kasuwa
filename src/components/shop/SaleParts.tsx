@@ -8,7 +8,6 @@ import { BottomSheet, Button, Card, ChipGroup, NairaInput, NairaText, StatusCard
 import { PRICE_REASONS } from '@/data/labels';
 import { customerName } from '@/data/selectors';
 import { useShop } from '@/data/store';
-import type { Item } from '@/data/types';
 import {
   checkPayments,
   checkPriceChange,
@@ -188,7 +187,9 @@ export function PaymentPicker({
 
 /** A salesperson lowering a price must give a reason, and the owner sees it. */
 export function PriceSheet({
-  item,
+  listPrice,
+  cost,
+  packWord,
   title,
   price: startPrice,
   reason: startReason,
@@ -197,7 +198,10 @@ export function PriceSheet({
   onClose,
   onSave,
 }: {
-  item: Item;
+  /** The owner's price, and what it cost the shop: for one piece, or one carton when `packWord` is set. */
+  listPrice: Kobo;
+  cost: Kobo;
+  packWord?: string;
   title: string;
   price: Kobo;
   reason?: PriceChangeReason;
@@ -212,7 +216,7 @@ export function PriceSheet({
   const locked = !byOwner && !data.shop.staffCanChangePrices;
 
   const check = checkPriceChange({
-    listPrice: item.sellingPrice,
+    listPrice,
     newPrice: price ?? 0,
     reason,
     byOwner,
@@ -221,34 +225,34 @@ export function PriceSheet({
 
   if (locked) {
     return (
-      <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(item.sellingPrice)}`}>
+      <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(listPrice)}${packWord ? ` a ${packWord}` : ''}`}>
         <StatusCard
           tone="grey"
           icon="lock"
           title="Only the owner can change prices"
-          message={`Sell at ${formatKobo(item.sellingPrice)}. If a customer wants a better price, ask the owner.`}
+          message={`Sell at ${formatKobo(listPrice)}. If a customer wants a better price, ask the owner.`}
         />
         <Button label="Got it" onPress={onClose} />
       </BottomSheet>
     );
   }
-  const loss = price ? sellingBelowCost(price, item.avgCost) : null;
+  const loss = price ? sellingBelowCost(price, cost) : null;
 
   return (
-    <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(item.sellingPrice)}`}>
+    <BottomSheet visible onClose={onClose} title="Change price" aside={`Owner's price ${formatKobo(listPrice)}${packWord ? ` a ${packWord}` : ''}`}>
       <NairaInput label={title} size="lg" value={price} onChange={setPrice} autoFocus />
       {check.flagForOwner && price ? (
         <StatusCard
           tone="amber"
-          title={`${formatKobo((item.sellingPrice - price) * qty)} less than the owner's price`}
+          title={`${formatKobo((listPrice - price) * qty)} less than the owner's price`}
           message="The owner will see this price change and your reason."
         />
       ) : null}
       {byOwner && loss?.below ? (
         <StatusCard
           tone="red"
-          title={`Less than you paid (${formatKobo(item.avgCost)})`}
-          message={`You lose ${formatKobo(loss.lossPerPiece)} on each one.`}
+          title={`Less than you paid (${formatKobo(cost)})`}
+          message={`You lose ${formatKobo(loss.lossPerPiece)} on each ${packWord ?? 'one'}.`}
         />
       ) : null}
       <View className="flex-row items-baseline justify-between">
@@ -259,7 +263,7 @@ export function PriceSheet({
       <Button
         label="Save price"
         disabled={!check.canSave}
-        onPress={() => onSave(price ?? item.sellingPrice, check.kind === 'unchanged' ? undefined : (reason ?? undefined))}
+        onPress={() => onSave(price ?? listPrice, check.kind === 'unchanged' ? undefined : (reason ?? undefined))}
       />
     </BottomSheet>
   );

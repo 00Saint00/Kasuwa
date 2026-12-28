@@ -15,8 +15,22 @@ export type MoneyInMethod = Exclude<PaymentMethod, 'later'>;
 export const PRICE_CHANGE_REASONS = ['bargained', 'regular-customer', 'bought-many', 'damaged-item', 'other'] as const;
 export type PriceChangeReason = (typeof PRICE_CHANGE_REASONS)[number];
 
+/**
+ * A line sold by the whole carton (or crate, pack, bag). Stock is always counted in pieces, so `qty` on the line
+ * stays in pieces: 2 cartons of 24 is 48. The prices here are for one carton, and they are what the money is
+ * worked out from: ₦25,000 for 24 doesn't divide evenly, so a price per piece would lose a little.
+ */
+export type PackSale = {
+  word: string;
+  /** Pieces in one, on the day it was sold. */
+  size: number;
+  listPrice: Kobo;
+  price: Kobo;
+};
+
 export type SaleLine = {
   itemId: string;
+  /** Always in pieces. */
   qty: number;
   /** The owner's selling price at the time of sale. */
   listPrice: Kobo;
@@ -25,13 +39,44 @@ export type SaleLine = {
   /** Weighted average buying price at the time of sale — saved so later price changes never rewrite old profit. */
   unitCost: Kobo;
   priceChangeReason?: PriceChangeReason;
+  /** Set when it was sold by the carton. unitPrice and listPrice are then the price per piece, rounded. */
+  pack?: PackSale;
 };
 
 export type Payment = { method: PaymentMethod; amount: Kobo };
 
-export const lineTotal = (line: Pick<SaleLine, 'qty' | 'unitPrice'>): Kobo => line.qty * line.unitPrice;
+type Counted = Pick<SaleLine, 'qty' | 'pack'>;
+type Priced = Counted & Pick<SaleLine, 'unitPrice'>;
+type Listed = Counted & Pick<SaleLine, 'listPrice'>;
 
-export const saleTotal = (lines: readonly Pick<SaleLine, 'qty' | 'unitPrice'>[]): Kobo => sum(lines.map(lineTotal));
+/** How many were sold, in what they were sold by: cartons or pieces. */
+export const lineCount = (line: Counted): number => (line.pack ? line.qty / line.pack.size : line.qty);
+/** The price of one carton or one piece, whichever it was sold by. */
+export const linePrice = (line: Priced): Kobo => line.pack?.price ?? line.unitPrice;
+export const lineListPrice = (line: Listed): Kobo => line.pack?.listPrice ?? line.listPrice;
+
+export const lineTotal = (line: Priced): Kobo => lineCount(line) * linePrice(line);
+/** What the line would have come to at the owner's prices. */
+export const lineListTotal = (line: Listed): Kobo => lineCount(line) * lineListPrice(line);
+/** How much less than the owner's price it came to. A raised price is 0. */
+export const lineDiscount = (line: Priced & Listed): Kobo => Math.max(lineListTotal(line) - lineTotal(line), 0);
+export const linePriceChanged = (line: Priced & Listed): boolean => linePrice(line) !== lineListPrice(line);
+
+export const saleTotal = (lines: readonly Priced[]): Kobo => sum(lines.map(lineTotal));
+
+/** Pieces and cartons of the same product are two lines in one sale. This tells them apart. */
+export const lineKey = (line: { itemId: string; pack?: unknown }): string => (line.pack ? `${line.itemId}|pack` : line.itemId);
+
+/** The same line with another count or price, in what it was sold by. */
+export const withCount = <T extends Counted>(line: T, count: number): T => ({ ...line, qty: count * (line.pack?.size ?? 1) });
+export const withPrice = <T extends Priced>(line: T, price: Kobo): T =>
+  line.pack
+    ? { ...line, unitPrice: Math.round(price / line.pack.size), pack: { ...line.pack, price } }
+    : { ...line, unitPrice: price };
+
+/** "2 cartons", or just "3" for pieces. */
+export const countText = (count: number, word?: string): string => (word ? `${count} ${word}${count === 1 ? '' : 's'}` : String(count));
+export const lineCountText = (line: Counted): string => countText(lineCount(line), line.pack?.word);
 
 /* ---------- Split payments ---------- */
 
@@ -127,10 +172,9 @@ export function checkPriceChange(input: {
 
 /** "3 price changes today · ₦600 less than your prices". Raised prices don't cancel out discounts. */
 export function discountSummary(lines: readonly SaleLine[]): { changes: number; lessThanYourPrices: Kobo } {
-  const lowered = lines.filter((l) => l.unitPrice < l.listPrice);
   return {
-    changes: lines.filter((l) => l.unitPrice !== l.listPrice).length,
-    lessThanYourPrices: sum(lowered.map((l) => (l.listPrice - l.unitPrice) * l.qty)),
+    changes: lines.filter(linePriceChanged).length,
+    lessThanYourPrices: sum(lines.map(lineDiscount)),
   };
 }
 

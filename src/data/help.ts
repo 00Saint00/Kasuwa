@@ -11,7 +11,8 @@ import type { IconName } from '@/components/ui';
 export const SUPPORT_WHATSAPP: string | null = null;
 export const SUPPORT_HOURS = 'We answer 8am to 6pm, Monday to Saturday.';
 
-export type Who = 'owner' | 'staff' | 'everyone';
+/** managers: the owner and managers. staff: managers and salespeople. */
+export type Who = 'owner' | 'managers' | 'staff' | 'salesperson' | 'everyone';
 
 export type Guide = {
   id: string;
@@ -46,12 +47,12 @@ export const GUIDES: Guide[] = [
     summary: 'Cartons to pieces, what you paid, your selling price.',
     time: '4 steps · 1 min',
     icon: 'stock',
-    who: 'owner',
+    who: 'managers',
     start: '/add-stock/find',
     steps: [
       'Go to Stock and tap Add stock.',
       'Find the product. If it is new, tap Not in the list? Add new product and give it a name.',
-      'Say how many cartons (and loose pieces) came in, and what you paid for each carton.',
+      'Say how many cartons came in and what you paid for each one. If you count in pieces instead, tap Pieces.',
       'Type your selling price for one piece, then tap Save.',
     ],
   },
@@ -93,7 +94,7 @@ export const GUIDES: Guide[] = [
     start: '/staff',
     steps: [
       'Go to Staff. Under Handovers to check, tap a name.',
-      'If the money matches, tap Accept. If it is short, ask which product, then Accept or Flag it to look again tomorrow.',
+      'If the money matches, tap Accept. If some is missing, ask which product, then Accept or Flag it to look again tomorrow.',
     ],
   },
   {
@@ -126,7 +127,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     q: 'What is "buying price"?',
-    a: 'What one piece cost you. You type what you paid for a carton, and Kasuwa divides it by the pieces in it, so your profit is right. Your selling price is always yours to set.',
+    a: 'What one piece cost you. You type what you paid for a carton, and Ṣówóná divides it by the pieces in it, so your profit is right. Your selling price is always yours to set.',
     who: 'owner',
   },
   {
@@ -151,7 +152,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     q: 'The cash does not match. What now?',
-    a: 'Count again first. If it is still short, add a note saying what happened. The owner sees the difference and decides.',
+    a: 'Count again first. If money is still missing, add a note saying what happened. The owner sees the difference and decides.',
     who: 'staff',
   },
   {
@@ -161,7 +162,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     q: 'Two staff counted different numbers. Which is right?',
-    a: 'Kasuwa shows you both, and what your records said when each person counted. Choose one, ask for a recount, or ignore it.',
+    a: 'Ṣówóná shows you both, and what your records said when each person counted. Choose one, ask for a recount, or ignore it.',
     who: 'owner',
   },
   {
@@ -171,10 +172,14 @@ export const QUESTIONS: Question[] = [
   },
   {
     q: 'Why can I not see how many are left?',
-    a: 'Staff see In stock, Running low or Out of stock. Exact numbers are for the owner, so stock counts stay honest.',
-    who: 'staff',
+    a: 'Staff see In stock, Running low or Out of stock. Exact numbers are for the owner and managers, so stock counts stay honest.',
+    who: 'salesperson',
   },
 ];
 
-export const forRole = <T extends { who: Who }>(list: readonly T[], owner: boolean) =>
-  list.filter((x) => x.who === 'everyone' || x.who === (owner ? 'owner' : 'staff'));
+const SEES: Record<'owner' | 'manager' | 'salesperson', Who[]> = {
+  owner: ['everyone', 'owner', 'managers'],
+  manager: ['everyone', 'managers', 'staff'],
+  salesperson: ['everyone', 'staff', 'salesperson'],
+};
+export const forRole = <T extends { who: Who }>(list: readonly T[], role: keyof typeof SEES) => list.filter((x) => SEES[role].includes(x.who));

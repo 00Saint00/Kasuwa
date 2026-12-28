@@ -37,7 +37,7 @@ export default function StaffCountScreen() {
     setTyped(own ? String(own.counted) : '');
   });
 
-  if (role !== 'salesperson' || !list) {
+  if (role === 'owner' || !list) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title="Stock count" back />

@@ -86,7 +86,7 @@ export default function ComponentDemoScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-paper">
       <ScrollView contentContainerClassName="gap-8 px-gutter pb-10 pt-4">
         <View className="gap-1">
-          <ScreenHeader title="Kasuwa components" back />
+          <ScreenHeader title="Ṣówóná components" back />
           <Text className="font-body text-body text-ink-muted">
             Every piece here is reused across all the screens.
           </Text>

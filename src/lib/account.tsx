@@ -18,12 +18,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
+import { AppState } from 'react-native';
+
 import { supabase, supabaseReady } from '@/lib/supabase';
 
 export type Membership = {
   shopId: string;
   shopName: string;
-  role: 'owner' | 'salesperson';
+  role: 'owner' | 'manager' | 'salesperson';
+  /** Buying prices, profit and everyone's sales: the owner, and managers they allow. */
+  seesMoney?: boolean;
   /** The person in the shop's records this login belongs to. */
   personId: string;
   /** Set when the owner deleted their account: the shop is closed and will be wiped then. */
@@ -35,7 +39,8 @@ export type AccountStatus =
   | { status: 'signed-out' }
   | { status: 'demo' }
   /** Signed in, but not in any shop yet (sign-up stopped half way, or staff still to enter a code). */
-  | { status: 'no-shop'; userId: string; name: string; email: string }
+  /** `removedFrom`: the shop whose owner turned off this person's access. */
+  | { status: 'no-shop'; userId: string; name: string; email: string; removedFrom?: string }
   | { status: 'signed-in'; userId: string; name: string; email: string; membership: Membership }
   /** The owner deleted their account: nobody can get into the shop. The owner can keep it until `deleteAfter`. */
   | { status: 'shop-closed'; userId: string; name: string; email: string; membership: Membership; deleteAfter: Date };
@@ -75,13 +80,14 @@ type Account = AccountStatus & {
   signOut: () => Promise<void>;
 };
 
+// The saved names on the phone keep the app's first name, Kasuwa: changing them would hide shops already saved.
 const DEMO_KEY = 'kasuwa.demo';
 const OWNER_PERSON_ID = 'owner';
 const membershipKey = (userId: string) => `kasuwa.membership.${userId}`;
 
 const AccountContext = createContext<Account | null>(null);
 
-const OFFLINE = "Couldn't reach Kasuwa. Check your data or Wi-Fi and try again.";
+const OFFLINE = "Couldn't reach Ṣówóná. Check your data or Wi-Fi and try again.";
 const NOT_SET_UP = 'Sign-in is not set up on this copy of the app yet. You can still try the demo shop.';
 
 const GENERIC = 'Something went wrong. Try again.';
@@ -112,24 +118,44 @@ type ErrorLike = { message?: string; code?: string } | null | undefined;
 function friendly(error: ErrorLike): string {
   if (!error) return GENERIC;
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];
-  // Kasuwa's own database rules (raise exception) already speak plainly: show them as they are.
+  // Ṣówóná's own database rules (raise exception) already speak plainly: show them as they are.
   if (error.code === 'P0001' && error.message) return error.message;
   if (/fetch|network/i.test(error.message ?? '')) return OFFLINE;
-  console.warn('Kasuwa: unexpected error', error.code, error.message);
+  console.warn('Ṣówóná: unexpected error', error.code, error.message);
   return GENERIC;
 }
 
 const alreadyRegistered = (error: ErrorLike) => error?.code === 'user_already_exists' || error?.code === 'email_exists';
 
-async function loadMembership(userId: string): Promise<Membership | null> {
+type ShopRow = {
+  shop_id: string;
+  shop_name: string;
+  role: Membership['role'];
+  person_id: string;
+  delete_after: string | null;
+  active?: boolean;
+  sees_money?: boolean;
+};
+type Found = { membership: Membership | null; removedFrom?: string };
+
+async function loadMembership(userId: string): Promise<Found> {
   const { data, error } = await supabase.rpc('my_shop');
   if (error) throw error;
-  const row = (data as { shop_id: string; shop_name: string; role: Membership['role']; person_id: string; delete_after: string | null }[] | null)?.[0];
-  const found: Membership | null = row
-    ? { shopId: row.shop_id, shopName: row.shop_name, role: row.role, personId: row.person_id, deleteAfter: row.delete_after ?? undefined }
-    : null;
+  const row = (data as ShopRow[] | null)?.[0];
+  const removed = row?.active === false;
+  const found: Membership | null =
+    row && !removed
+      ? {
+          shopId: row.shop_id,
+          shopName: row.shop_name,
+          role: row.role,
+          personId: row.person_id,
+          seesMoney: row.role === 'owner' || row.sees_money === true,
+          deleteAfter: row.delete_after ?? undefined,
+        }
+      : null;
   await (found ? AsyncStorage.setItem(membershipKey(userId), JSON.stringify(found)) : AsyncStorage.removeItem(membershipKey(userId)));
-  return found;
+  return { membership: found, removedFrom: removed ? row.shop_name : undefined };
 }
 
 /** Everything this account kept on this phone. */
@@ -140,14 +166,23 @@ async function clearPhone(userId: string, shopId?: string) {
 }
 
 /** From Supabase when there is data; otherwise what this phone remembered last time. */
-async function membershipFor(userId: string): Promise<Membership | null> {
+async function membershipFor(userId: string): Promise<Found> {
   try {
     return await loadMembership(userId);
   } catch {
     const saved = await AsyncStorage.getItem(membershipKey(userId));
-    return saved ? (JSON.parse(saved) as Membership) : null;
+    return { membership: saved ? (JSON.parse(saved) as Membership) : null };
   }
 }
+
+/** Where a signed-in person stands: in their shop, in a closed one, or in none. */
+function stateFor(who: { userId: string; name: string; email: string }, { membership, removedFrom }: Found): AccountStatus {
+  if (!membership) return { status: 'no-shop', ...who, removedFrom };
+  if (membership.deleteAfter) return { status: 'shop-closed', ...who, membership, deleteAfter: new Date(membership.deleteAfter) };
+  return { status: 'signed-in', ...who, membership };
+}
+
+const RECHECK_EVERY = 60_000;
 
 export function AccountProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AccountStatus>({ status: 'loading' });
@@ -160,11 +195,33 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     }
     const meta = session.user.user_metadata as { name?: string };
     const who = { userId: session.user.id, name: meta.name ?? '', email: session.user.email ?? '' };
-    const membership = await membershipFor(session.user.id);
-    if (!membership) setState({ status: 'no-shop', ...who });
-    else if (membership.deleteAfter) setState({ status: 'shop-closed', ...who, membership, deleteAfter: new Date(membership.deleteAfter) });
-    else setState({ status: 'signed-in', ...who, membership });
+    setState(stateFor(who, await membershipFor(session.user.id)));
   }, []);
+
+  // While the app is open, keep asking what this person may do: the owner can turn them off, or change their role,
+  // at any time. With no data nothing changes until the phone is back online.
+  useEffect(() => {
+    if (!('userId' in state) || !supabaseReady) return;
+    const { userId, name, email } = state;
+    let stopped = false;
+    const check = () =>
+      loadMembership(userId).then(
+        (found) => {
+          if (stopped) return;
+          // `stopped` covers answers that arrive after signing out, joining or anything else has moved on.
+          const next = stateFor({ userId, name, email }, found);
+          if (JSON.stringify(next) !== JSON.stringify(state)) setState(next);
+        },
+        () => {},
+      );
+    const timer = setInterval(check, RECHECK_EVERY);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [state]);
 
   useEffect(() => {
     const saved = supabaseReady ? supabase.auth.getSession().then(({ data }) => data.session) : Promise.resolve(null);
@@ -190,7 +247,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   /** Signed in: make the shop or join it if that's what they came for, then open the app. */
   const finish = useCallback(
     async (session: Session, then: Then): Promise<Result> => {
-      const already = await membershipFor(session.user.id);
+      const { membership: already } = await membershipFor(session.user.id);
       if (then.kind === 'start-shop' && !already) {
         const made = await supabase.rpc('create_shop', { shop_name: then.shopName.trim(), owner_person_id: OWNER_PERSON_ID });
         if (made.error) return { ok: false, message: friendly(made.error) };

@@ -23,7 +23,7 @@ import {
 } from '@/components/ui';
 import { editReasonLabel, reasonLabel, VOID_REASONS, voidReasonLabel } from '@/data/labels';
 import { balanceOf, findCustomer, findItem, isHandedOver, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
-import { canEditSale, describeSaleEdit, type VoidRequestReason } from '@/domain';
+import { canEditSale, describeSaleEdit, type VoidRequestReason, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -61,7 +61,7 @@ export default function SaleDetailScreen() {
   }
 
   const total = saleTotalOf(sale);
-  const changed = sale.lines.filter((l) => l.unitPrice !== l.listPrice);
+  const changed = sale.lines.filter(linePriceChanged);
   const byOwner = role === 'owner';
   const allowed = canEditSale({ sale, personId, byOwner, now, handoverSent: isHandedOver(data, sale) });
   const canFix = allowed.ok;
@@ -164,10 +164,10 @@ export default function SaleDetailScreen() {
           const item = findItem(data, l.itemId);
           return (
             <StatusCard
-              key={l.itemId}
+              key={lineKey(l)}
               tone="amber"
               icon="tag"
-              title={`Price changed ${formatKobo(l.listPrice)} → ${formatKobo(l.unitPrice)}`}
+              title={`Price changed ${formatKobo(lineListPrice(l))} → ${formatKobo(linePrice(l))}${l.pack ? ` a ${l.pack.word}` : ''}`}
               message={`${item ? itemTitle(data, item) : 'Item'} · ${reasonLabel(l.priceChangeReason) ?? 'No reason'} · ${personName(data, sale.staffId)}`}
             />
           );
@@ -182,15 +182,15 @@ export default function SaleDetailScreen() {
           {sale.lines.map((l) => {
             const item = findItem(data, l.itemId);
             return (
-              <View key={l.itemId} className="flex-row items-center justify-between gap-3">
+              <View key={lineKey(l)} className="flex-row items-center justify-between gap-3">
                 <View className="flex-1">
                   <Text className="font-body-semibold text-body text-ink">{item ? itemTitle(data, item) : 'Item'}</Text>
                   <Text className="font-body text-small text-ink-muted">
-                    {l.qty} × {formatKobo(l.unitPrice)}
-                    {l.unitPrice !== l.listPrice ? ` (was ${formatKobo(l.listPrice)})` : ''}
+                    {lineCountText(l)} × {formatKobo(linePrice(l))}
+                    {linePriceChanged(l) ? ` (was ${formatKobo(lineListPrice(l))})` : ''}
                   </Text>
                 </View>
-                <NairaText amount={l.qty * l.unitPrice} size="label" />
+                <NairaText amount={lineTotal(l)} size="label" />
               </View>
             );
           })}

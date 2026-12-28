@@ -25,14 +25,14 @@ const fewerOrMore = (d: number) => (d === 0 ? 'matches' : d < 0 ? `${-d} fewer` 
 
 export default function ReviewCountsScreen() {
   const { data, decideCounts } = useShop();
-  const { role, personId } = useSession();
+  const { managesStock, personId } = useSession();
   const toast = useToast();
 
-  if (role !== 'owner') {
+  if (!managesStock) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title="Counts to check" back />
-        <StatusCard tone="grey" icon="lock" title="Only the owner can see this" />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can see this" />
       </SafeAreaView>
     );
   }
@@ -87,6 +87,8 @@ export default function ReviewCountsScreen() {
 
 function ReviewCard({ data, entry, byId }: { data: ShopData; entry: CountToReview; byId: string }) {
   const { decideCounts } = useShop();
+  // Without the money switch a manager's phone doesn't have everyone's sales either.
+  const { seesMoney } = useSession();
   const toast = useToast();
   const { item, counts, review } = entry;
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -103,7 +105,7 @@ function ReviewCard({ data, entry, byId }: { data: ShopData; entry: CountToRevie
     matches: { tone: 'green', text: counts.length > 1 ? `All ${counts.length} counts agree · matches your records` : 'Matches your records' },
     missing: {
       tone: 'red',
-      text: `${counts.length > 1 ? `${counts.length === 2 ? 'Both' : `All ${counts.length}`} agree: ` : ''}${-review.difference!} missing · ${formatKobo(-review.difference! * item.avgCost)}`,
+      text: `${counts.length > 1 ? `${counts.length === 2 ? 'Both' : `All ${counts.length}`} agree: ` : ''}${-review.difference!} missing${seesMoney ? ` · ${formatKobo(-review.difference! * item.avgCost)}` : ''}`,
     },
     extra: { tone: 'amber', text: `${counts.length > 1 ? 'They agree: ' : ''}${review.difference} more than your records` },
     disagree: { tone: 'amber', text: "The counts don't agree" },
@@ -174,7 +176,7 @@ function ReviewCard({ data, entry, byId }: { data: ShopData; entry: CountToRevie
         <Text className="font-body text-small text-ink-muted">Tap a count to use it, or ask for a recount.</Text>
       ) : null}
 
-      {entry.soldSinceFirst ? (
+      {seesMoney && entry.soldSinceFirst ? (
         <Text className="font-body text-small text-ink-muted">
           {entry.soldSinceFirst} sold since the first count. Your records say {item.pieces} now
           {difference ? `, ${piecesAfterAccepting(item.pieces, chosen!)} if you accept` : ''}.
@@ -184,7 +186,7 @@ function ReviewCard({ data, entry, byId }: { data: ShopData; entry: CountToRevie
           Your records say {item.pieces} now, {piecesAfterAccepting(item.pieces, chosen!)} if you accept.
         </Text>
       ) : null}
-      {entry.soldAround && review.kind !== 'matches' ? (
+      {seesMoney && entry.soldAround && review.kind !== 'matches' ? (
         <StatusCard
           tone="amber"
           title={`${entry.soldAround} sold around the time of counting`}
@@ -196,7 +198,7 @@ function ReviewCard({ data, entry, byId }: { data: ShopData; entry: CountToRevie
         <>
           <Text className="font-label text-label text-ink">What happened? (to accept)</Text>
           <ChipGroup label={`What happened to ${title}?`} options={DIFFERENCE_REASON_LABELS} value={reason} onChange={setReason} />
-          {difference! < 0 ? (
+          {seesMoney && difference! < 0 ? (
             <View className="flex-row items-center justify-between">
               <Text className="font-body text-small text-ink-muted">Comes off your profit as stock missing</Text>
               <NairaText amount={-difference! * item.avgCost} size="label" tone="red" />

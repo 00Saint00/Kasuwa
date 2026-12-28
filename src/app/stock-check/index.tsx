@@ -39,7 +39,7 @@ function DifferenceTag({ difference }: { difference: number }) {
 
 export default function StockCheckScreen() {
   const { data, stockCheckDraft: draft, setStockCount, cancelStockCheck } = useShop();
-  const { role } = useSession();
+  const { managesStock } = useSession();
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [value, setValue] = useState<number | null>(null);
   const [throwing, setThrowing] = useState(false);
@@ -50,11 +50,11 @@ export default function StockCheckScreen() {
     setValue(null);
   });
 
-  if (role !== 'owner') {
+  if (!managesStock) {
     return (
       <SafeAreaView className="flex-1 bg-paper px-gutter pt-3">
         <ScreenHeader title="Stock check" back />
-        <StatusCard tone="grey" icon="lock" title="Only the owner can do a stock check" />
+        <StatusCard tone="grey" icon="lock" title="Only the owner and managers can do a stock check" />
       </SafeAreaView>
     );
   }
@@ -67,7 +67,7 @@ export default function StockCheckScreen() {
           <ScreenHeader title="Stock check" back />
           <Card>
             <Text className="font-body text-body text-ink">
-              Count what is on your shelf, one item at a time. Kasuwa shows any difference from your records, and you say what
+              Count what is on your shelf, one item at a time. Ṣówóná shows any difference from your records, and you say what
               happened.
             </Text>
           </Card>
