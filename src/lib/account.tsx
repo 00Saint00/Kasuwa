@@ -6,7 +6,8 @@
  * - signed-in: a real account. The shop and role come from Supabase and are kept on the phone too, so the app
  *   still opens with no data.
  *
- * Sign-in is email and password. People stay signed in on that phone, so they only type them on a new phone or
+ * Sign-in is a password with an email, or for staff a phone number (no text is sent: the owner's join code is the
+ * proof, see supabase/functions/staff-join). People stay signed in on that phone, so they only type them on a new phone or
  * after signing out. A new account proves its email with a 6-digit code Supabase emails to it (Confirm email on);
  * the app then finishes what they started: making the shop, or joining one.
  *
@@ -20,6 +21,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { AppState } from 'react-native';
 
+import { loginFor } from '@/domain';
 import { supabase, supabaseReady } from '@/lib/supabase';
 
 export type Membership = {
@@ -55,9 +57,10 @@ type Account = AccountStatus & {
   startDemo: () => void;
   /** New owner: make the account and the shop. */
   signUpOwner: (input: { shopName: string; ownerName: string; email: string; password: string }) => Promise<Result>;
-  signIn: (input: { email: string; password: string }) => Promise<Result>;
-  /** Staff: make an account (or use the one they have) and join with the owner's code. */
-  joinShop: (input: { name: string; email: string; password: string; code: string }) => Promise<Result>;
+  /** `login`: an email, or the phone number a member of staff joined with. */
+  signIn: (input: { login: string; password: string }) => Promise<Result>;
+  /** Staff: make an account (or use the one they have) and join with the owner's code. `login`: a phone number or an email. */
+  joinShop: (input: { name: string; login: string; password: string; code: string }) => Promise<Result>;
   /** The email waiting for its code, or null. */
   codeSentTo: string | null;
   /** Check the emailed code, then finish making or joining the shop. */
@@ -97,7 +100,7 @@ const GENERIC = 'Something went wrong. Try again.';
  * but a code stays the same. https://supabase.com/docs/guides/auth/debugging/error-codes
  */
 const BY_CODE: Record<string, string> = {
-  invalid_credentials: "That email and password don't match. Check them and try again.",
+  invalid_credentials: "Those sign-in details don't match. Check them and try again.",
   user_already_exists: 'This email already has an account. Sign in instead.',
   email_exists: 'This email already has an account. Sign in instead.',
   otp_expired: 'That code is wrong or has run out. Check the email, or send a new code.',
@@ -120,7 +123,7 @@ function friendly(error: ErrorLike): string {
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];
   // Ṣówóná's own database rules (raise exception) already speak plainly: show them as they are.
   if (error.code === 'P0001' && error.message) return error.message;
-  if (/fetch|network/i.test(error.message ?? '')) return OFFLINE;
+  if (/fetch|network|failed to send a request/i.test(error.message ?? '')) return OFFLINE;
   console.warn('Ṣówóná: unexpected error', error.code, error.message);
   return GENERIC;
 }
@@ -298,15 +301,35 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   );
 
   const joinShop = useCallback<Account['joinShop']>(
-    ({ name, email, password, code }) =>
-      signUpThen(email.trim().toLowerCase(), password, name.trim(), { kind: 'join', joinCode: code }, true),
-    [signUpThen],
+    async ({ name, login, password, code }) => {
+      const who = loginFor(login);
+      if (!who) return { ok: false, message: 'Type a phone number or an email address.' };
+      const then: Then = { kind: 'join', joinCode: code };
+      if (!who.phone) return signUpThen(who.address, password, name.trim(), then, true);
+      if (!supabaseReady) return { ok: false, message: NOT_SET_UP };
+      try {
+        const { data, error } = await supabase.functions.invoke<{ ok: boolean; message?: string; existing?: boolean }>('staff-join', {
+          body: { code, name: name.trim(), phone: who.phone, password },
+        });
+        if (error) return { ok: false, message: friendly(error) };
+        if (!data?.ok) return { ok: false, message: data?.message ?? GENERIC };
+        const inn = await supabase.auth.signInWithPassword({ email: who.address, password });
+        if (!inn.error) return finish(inn.data.session, then);
+        if (data.existing && inn.error.code === 'invalid_credentials') {
+          return { ok: false, message: 'This number is already used in another shop. Type the password you chose there, or join with an email.' };
+        }
+        return { ok: false, message: friendly(inn.error) };
+      } catch (e) {
+        return { ok: false, message: friendly(e as Error) };
+      }
+    },
+    [finish, signUpThen],
   );
 
   const signIn = useCallback<Account['signIn']>(
-    async ({ email, password }) => {
+    async ({ login, password }) => {
       if (!supabaseReady) return { ok: false, message: NOT_SET_UP };
-      const address = email.trim().toLowerCase();
+      const address = loginFor(login)?.address ?? login.trim().toLowerCase();
       try {
         const { data, error } = await supabase.auth.signInWithPassword({ email: address, password });
         if (!error) return finish(data.session, { kind: 'sign-in' });

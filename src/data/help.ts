@@ -141,6 +141,11 @@ export const QUESTIONS: Question[] = [
     who: 'owner',
   },
   {
+    q: 'My staff forgot their password. What now?',
+    a: 'Go to Staff, their name, then Edit, and make a new join code. If they joined with a phone number, they join again with the code and choose a new password. If they use an email, they tap "Forgot your password?" when signing in.',
+    who: 'owner',
+  },
+  {
     q: 'Can staff delete a sale?',
     a: 'No. Staff can ask you to cancel one, with a reason. Only you can change or cancel a sale, and the change is kept in the history.',
     who: 'everyone',

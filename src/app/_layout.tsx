@@ -12,9 +12,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo } from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { ToastProvider } from '@/components/ui';
+import { KeyboardRoom, SheetHost, ToastProvider } from '@/components/ui';
 import { createEmptyShop, createSampleShop } from '@/data/sample';
 import { ShopStoreProvider } from '@/data/store';
 import { AccountProvider, useAccount } from '@/lib/account';
@@ -41,18 +40,20 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <SafeAreaProvider>
+    <KeyboardRoom>
       <AccountProvider>
         <ShopForAccount>
           <SessionProvider>
             <ToastProvider>
               <StatusBar style="dark" />
-              <RootStack />
+              <SheetHost>
+                <RootStack />
+              </SheetHost>
             </ToastProvider>
           </SessionProvider>
         </ShopForAccount>
       </AccountProvider>
-    </SafeAreaProvider>
+    </KeyboardRoom>
   );
 }
 

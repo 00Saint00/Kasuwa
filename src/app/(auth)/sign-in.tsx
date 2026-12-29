@@ -1,26 +1,26 @@
-/** Sign in with email and password: owners, and staff who joined on their own phone. */
+/** Sign in with a password and an email (owners, some staff) or a phone number (staff who joined with one). */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, PasswordField, ScreenHeader, StatusCard, TextField } from '@/components/ui';
-import { looksLikeEmail } from '@/domain';
+import { loginFor } from '@/domain';
 import { useAccount } from '@/lib/account';
 
 export default function SignInScreen() {
   const { signIn } = useAccount();
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const ready = looksLikeEmail(email) && password.length > 0;
+  const ready = loginFor(login) !== null && password.length > 0;
 
   const go = async () => {
     setBusy(true);
     setProblem(null);
-    const r = await signIn({ email, password });
+    const r = await signIn({ login, password });
     setBusy(false);
     if (!r.ok) {
       setProblem(r.message);
@@ -35,14 +35,15 @@ export default function SignInScreen() {
         {problem ? <StatusCard tone="red" title={problem} /> : null}
 
         <TextField
-          label="Email address"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="you@gmail.com"
+          label="Email or phone number"
+          helper="Staff: use the one you joined with."
+          value={login}
+          onChangeText={setLogin}
+          placeholder="you@gmail.com or 0803 555 1212"
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
-          autoComplete="email"
+          autoComplete="username"
         />
         <PasswordField
           label="Password"

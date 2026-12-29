@@ -18,5 +18,7 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "nativewind-env.d.ts"
-  ]
+  ],
+  // Runs on Supabase (Deno), not in the app. It is checked by supabase/tests/access.test.ts.
+  "exclude": ["node_modules", "supabase/functions"]
 }

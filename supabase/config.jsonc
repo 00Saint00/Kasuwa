@@ -449,6 +449,11 @@
     }
   },
 
+  "functions": {
+    // Staff call this before they have a login. The app's own key passes this check.
+    "staff-join": { "verify_jwt": true }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

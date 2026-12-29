@@ -1,6 +1,6 @@
 /**
- * Adding and changing staff. Each person needs a way to get in: their own phone number (they get a code by SMS)
- * or a 4-digit PIN for a shared shop phone. Names must be different so the owner can tell people apart
+ * Adding and changing staff. They get in with a join code from the owner, so a phone number is only for reaching
+ * them. The 4-digit PIN checks are kept for a shared shop phone, which isn't built yet. Names must be different so the owner can tell people apart
  * in handovers and the Sales log.
  */
 import { sameName } from './names.ts';
@@ -9,11 +9,9 @@ export type StaffInput = {
   name: string;
   /** As typed: "0803 555 1212", "+234 803 555 1212" or empty. */
   phone: string;
-  /** True when a PIN has been set now or before. */
-  hasPin: boolean;
 };
 
-export type StaffProblem = 'name-missing' | 'name-taken' | 'phone-not-valid' | 'phone-taken' | 'no-way-in';
+export type StaffProblem = 'name-missing' | 'name-taken' | 'phone-not-valid' | 'phone-taken';
 
 export type StaffCheck = { ok: boolean; problems: Partial<Record<StaffProblem, true>> };
 
@@ -49,8 +47,6 @@ export function checkStaff(
 
   if (phoneTyped && !phone) problems['phone-not-valid'] = true;
   else if (phone && others.some((o) => o.phone === phone)) problems['phone-taken'] = true;
-
-  if (!phoneTyped && !input.hasPin) problems['no-way-in'] = true;
 
   return { ok: Object.keys(problems).length === 0, problems };
 }

@@ -2,10 +2,11 @@
  * Owner makes a join code so a member of staff can use the shop on their own phone. The code works once and
  * runs out after 7 days; making a new one cancels the old. Needs data, and a real account (not the demo).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { Button, Card } from '@/components/ui';
+import { formatPhone } from '@/domain';
 import { useAccount } from '@/lib/account';
 import { supabase } from '@/lib/supabase';
 
@@ -15,8 +16,28 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (account.status !== 'signed-in' || account.membership.role !== 'owner') return null;
-  const { shopId, shopName } = account.membership;
+  /** How they get in now. Undefined until we know (no data, for example): then nothing is said. */
+  const [joined, setJoined] = useState<{ phone: string | null } | null | undefined>(undefined);
+
+  const mine = account.status === 'signed-in' && account.membership.role === 'owner' ? account.membership : null;
+  const shopToAsk = mine?.shopId;
+  useEffect(() => {
+    if (!shopToAsk) return;
+    let stopped = false;
+    supabase.rpc('staff_logins', { target: shopToAsk }).then(
+      ({ data, error }) => {
+        if (stopped || error) return;
+        setJoined((data as { person_id: string; phone: string | null }[]).find((r) => r.person_id === personId) ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [shopToAsk, personId]);
+
+  if (!mine) return null;
+  const { shopId, shopName } = mine;
 
   const make = async () => {
     setBusy(true);
@@ -29,6 +50,11 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
 
   return (
     <Card title={`${firstName}\u2019s own phone`}>
+      {joined ? (
+        <Text className="font-body-semibold text-body text-ink">
+          {joined.phone ? `Signs in with ${formatPhone(joined.phone)}` : 'Signs in with an email'}
+        </Text>
+      ) : null}
       {code ? (
         <View className="gap-2">
           <Text className="font-body text-body text-ink">
@@ -47,7 +73,9 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
         </View>
       ) : (
         <Text className="font-body text-body text-ink-muted">
-          Give {firstName} a code so they can sign in on their own phone. If they joined before with another email, the new one takes over.
+          {joined
+            ? `Forgot their password, or changed phone number? Give ${firstName} a new code to join again. The old sign-in then stops working.`
+            : `Give ${firstName} a code so they can sign in on their own phone, with a phone number or an email.`}
         </Text>
       )}
       {problem ? <Text className="font-body text-small text-red">{problem}</Text> : null}

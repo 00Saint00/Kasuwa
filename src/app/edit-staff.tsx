@@ -1,48 +1,43 @@
 /**
- * Screen 25 — Add or edit staff: name, phone, role, a 4-digit PIN for a shared
- * shop phone, and for managers only whether they can see buying prices and profit.
- * Each person needs a phone number or a PIN to get in. Adding the first person switches staff mode on.
+ * Screen 25 — Add or edit staff: name, phone, role, and for managers only whether they can see buying prices
+ * and profit. They get in with a join code, shown as soon as a new person is saved. The 4-digit PIN for a shared
+ * shop phone is left out until that sign-in is built. Adding the first person switches staff mode on.
  * Deactivating keeps every sale and handover they made.
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  BottomSheet,
   Button,
   ChipGroup,
   ConfirmDialog,
-  Icon,
   ScreenHeader,
   StatusCard,
   SwitchRow,
   TextField,
+  useKeyboardOpen,
   useToast,
 } from '@/components/ui';
 import { JoinCodeCard } from '@/components/shop/JoinCodeCard';
 import { useShop } from '@/data/store';
-import { checkPin, checkStaff, formatPhone, type PinProblem } from '@/domain';
+import { checkStaff, formatPhone } from '@/domain';
+import { useAccount } from '@/lib/account';
 import { useSession } from '@/lib/session';
-import { colors } from '@/theme';
 
 const ROLES = [
   { value: 'salesperson', label: 'Salesperson' },
   { value: 'manager', label: 'Manager' },
 ] as const;
 
-const PIN_PROBLEM: Record<PinProblem, string> = {
-  'not-4-digits': 'Type 4 numbers.',
-  'too-easy': 'This PIN is too easy to guess. Choose another.',
-  'not-the-same': 'The two PINs are not the same. Type them again.',
-};
-
 export default function EditStaffScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { data, saveStaff, setStaffActive } = useShop();
   const { role: myRole, staffMode, setStaffMode } = useSession();
+  const account = useAccount();
   const toast = useToast();
+  const typing = useKeyboardOpen();
 
   const person = id ? data.people.find((p) => p.id === id && p.role !== 'owner') : undefined;
 
@@ -50,8 +45,8 @@ export default function EditStaffScreen() {
   const [phone, setPhone] = useState(person?.phone ? formatPhone(person.phone) : '');
   const [role, setRole] = useState<'salesperson' | 'manager'>(person?.role === 'manager' ? 'manager' : 'salesperson');
   const [canSeeMoney, setCanSeeMoney] = useState(person?.canSeeMoney ?? false);
-  const [pinSet, setPinSet] = useState(false);
-  const [pinSheet, setPinSheet] = useState(false);
+  /** The new person just saved: the form gives way to their join code. */
+  const [added, setAdded] = useState<{ id: string; name: string } | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [tried, setTried] = useState(false);
 
@@ -72,14 +67,39 @@ export default function EditStaffScreen() {
     );
   }
 
-  const hasPin = pinSet || Boolean(person?.hasPin);
-  const others = data.people.filter((p) => p.id !== person?.id);
-  const check = checkStaff({ name, phone, hasPin }, others);
-  const show = (p: keyof typeof check.problems) => tried && check.problems[p];
-  const typedFirst = name.trim().split(' ')[0];
-  /** "Amaka", or "they" before a name is typed. */
-  const firstName = typedFirst || 'they';
+  const leave = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/staff');
+  };
 
+  if (added) {
+    const first = added.name.split(' ')[0];
+    return (
+      <SafeAreaView className="flex-1 bg-paper">
+        <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-3">
+          <ScreenHeader title={`${added.name} added`} back />
+          <Text className="font-body text-body text-ink-muted">
+            One more step: {first} needs a code to join your shop. They choose their own password, so you never need to know it.
+          </Text>
+          {account.status === 'signed-in' ? (
+            <JoinCodeCard personId={added.id} firstName={first} />
+          ) : (
+            <StatusCard tone="grey" title="This is the demo shop" message="In your own shop, you make their join code here." />
+          )}
+          <Text className="font-body text-small text-ink-muted">
+            You can make a code later too: go to Staff, their name, then Edit.
+          </Text>
+        </ScrollView>
+        <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
+          <Button label="Done" icon="check-circle" onPress={leave} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const others = data.people.filter((p) => p.id !== person?.id);
+  const check = checkStaff({ name, phone }, others);
+  const show = (p: keyof typeof check.problems) => tried && check.problems[p];
   const nameError = show('name-missing')
     ? 'Type their name.'
     : show('name-taken')
@@ -94,13 +114,16 @@ export default function EditStaffScreen() {
   const save = () => {
     setTried(true);
     if (!check.ok) return;
-    const saved = saveStaff({ id: person?.id, name, phone, role, canSeeMoney, pinSet });
+    const saved = saveStaff({ id: person?.id, name, phone, role, canSeeMoney });
     if (!saved) return;
     // Adding the first staff member switches on staff mode: the Staff tab and end-of-day handovers.
     if (!person && !staffMode) setStaffMode(true);
-    toast.show(person ? `${saved.name} saved` : `${saved.name} added`);
-    if (router.canGoBack()) router.back();
-    else router.replace('/staff');
+    if (!person) {
+      setAdded({ id: saved.id, name: saved.name });
+      return;
+    }
+    toast.show(`${saved.name} saved`);
+    leave();
   };
 
   return (
@@ -135,9 +158,11 @@ export default function EditStaffScreen() {
           keyboardType="phone-pad"
           inputMode="tel"
           autoComplete="off"
-          helper={`So you can reach them. To use Ṣówóná on their own phone, ${firstName} needs a join code: save first, then open their name and tap Edit.`}
+          helper="So you can reach them. They choose how they sign in when they join."
           error={phoneError}
         />
+
+        {person?.active ? <JoinCodeCard personId={person.id} firstName={person.name.split(' ')[0]} /> : null}
 
         <View className="gap-2">
           <Text className="font-label text-label text-ink">Role</Text>
@@ -148,29 +173,6 @@ export default function EditStaffScreen() {
               : 'A salesperson records sales and sends the end of day. They never see your money.'}
           </Text>
         </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hasPin ? '4-digit PIN is set. Change PIN' : 'Set a 4-digit PIN'}
-          onPress={() => setPinSheet(true)}
-          className="min-h-tap flex-row items-center gap-3 rounded-card border border-paper-line bg-paper-card px-card py-3 active:bg-paper-sunk">
-          <Icon name="key" size={20} color={colors.ink.muted} />
-          <View className="flex-1">
-            <Text className="font-label text-label text-ink">4-digit PIN</Text>
-            <Text className="font-body text-small text-ink-muted">
-              {hasPin ? '•••• (tap to change)' : 'For a shared shop phone (tap to set)'}
-            </Text>
-          </View>
-          <Icon name="chevron-right" size={20} color={colors.ink.muted} />
-        </Pressable>
-
-        {show('no-way-in') ? (
-          <StatusCard
-            tone="amber"
-            title="Add a phone number or set a PIN"
-            message={typedFirst ? `${typedFirst} needs one of them to get into the app.` : 'They need one of them to get into the app.'}
-          />
-        ) : null}
 
         <SwitchRow
           label="Can see cost and profit"
@@ -184,12 +186,12 @@ export default function EditStaffScreen() {
           disabled={role !== 'manager'}
         />
 
-        {person?.active ? <JoinCodeCard personId={person.id} firstName={person.name.split(' ')[0]} /> : null}
       </ScrollView>
 
       <View className="gap-1 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
         <Button label={person ? 'Save changes' : 'Save staff'} icon="check-circle" onPress={save} />
-        {person ? (
+        {/* Out of the way while typing: little room, and easy to hit by mistake. */}
+        {person && !typing ? (
           person.active ? (
             <Button
               label={`Deactivate ${person.name.split(' ')[0]}`}
@@ -210,18 +212,6 @@ export default function EditStaffScreen() {
         ) : null}
       </View>
 
-      {pinSheet ? (
-        <PinSheet
-          name={firstName}
-          onClose={() => setPinSheet(false)}
-          onSave={() => {
-            setPinSet(true);
-            setPinSheet(false);
-            toast.show('PIN set. Tell them the PIN yourself.');
-          }}
-        />
-      ) : null}
-
       {person ? (
         <ConfirmDialog
           visible={confirmDeactivate}
@@ -241,50 +231,5 @@ export default function EditStaffScreen() {
         />
       ) : null}
     </SafeAreaView>
-  );
-}
-
-/** Set a PIN: type it twice. The app keeps only that a PIN is set; the real app stores a hash, never the digits. */
-function PinSheet({ name, onClose, onSave }: { name: string; onClose: () => void; onSave: () => void }) {
-  const [pin, setPin] = useState('');
-  const [again, setAgain] = useState('');
-  const [tried, setTried] = useState(false);
-  const problem = checkPin(pin, again);
-  const digits = (t: string) => t.replace(/[^0-9]/g, '').slice(0, 4);
-
-  return (
-    <BottomSheet visible onClose={onClose} title="Set a 4-digit PIN">
-      <Text className="font-body text-body text-ink-muted">
-        {name === 'they' ? 'They use' : `${name} uses`} this PIN to open the app on the shop phone.
-      </Text>
-      <TextField
-        label="PIN"
-        value={pin}
-        onChangeText={(t) => setPin(digits(t))}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        secureTextEntry
-        maxLength={4}
-        autoFocus
-        error={tried && problem && problem !== 'not-the-same' ? PIN_PROBLEM[problem] : undefined}
-      />
-      <TextField
-        label="Type it again"
-        value={again}
-        onChangeText={(t) => setAgain(digits(t))}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        secureTextEntry
-        maxLength={4}
-        error={tried && problem === 'not-the-same' ? PIN_PROBLEM[problem] : undefined}
-      />
-      <Button
-        label="Set PIN"
-        onPress={() => {
-          setTried(true);
-          if (!problem) onSave();
-        }}
-      />
-    </BottomSheet>
   );
 }

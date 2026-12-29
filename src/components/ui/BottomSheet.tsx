@@ -1,7 +1,9 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, BackHandler, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from './Button';
+import { useSheet } from './SheetHost';
 
 type SheetProps = {
   visible: boolean;
@@ -14,35 +16,63 @@ type SheetProps = {
 
 /**
  * Bottom sheet over a dimmed screen: "What does this mean?", "Change price", "You paid more this time".
- * Tapping the dimmed area or the phone's back button closes it.
+ * Tapping the dimmed area or the phone's back button closes it. It sits above the keyboard, and scrolls when
+ * a small phone has no room for all of it.
  */
-export function BottomSheet({ visible, onClose, title, aside, children }: SheetProps) {
+export function BottomSheet(props: SheetProps) {
+  useSheet(props.visible ? <Sheet {...props} /> : null);
+  return null;
+}
+
+function Sheet({ onClose, title, aside, children }: SheetProps) {
   const insets = useSafeAreaInsets();
+  // 0 to 1 as it opens. The sheet only fades and moves, never hides, so its first field can take the keyboard at once.
+  const [open] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.timing(open, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [open]);
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View className="flex-1 justify-end">
+    <View className="flex-1 justify-end" style={{ paddingTop: insets.top + 8 }}>
+      <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: open }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
-          className="absolute inset-0 bg-ink/50"
+          className="flex-1 bg-ink/50"
         />
+      </Animated.View>
+      <Animated.View
+        style={{ flexShrink: 1, opacity: open, transform: [{ translateY: open.interpolate({ inputRange: [0, 1], outputRange: [48, 0] }) }] }}>
         <View
           accessibilityViewIsModal
-          className="gap-4 rounded-t-sheet bg-paper-card px-gutter pt-3"
-          style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+          className="shrink gap-4 rounded-t-sheet bg-paper-card pt-3">
           <View className="h-1.5 w-12 self-center rounded-full bg-paper-line" />
-          <View className="flex-row items-baseline justify-between gap-2">
+          <View className="flex-row items-baseline justify-between gap-2 px-gutter">
             <Text accessibilityRole="header" className="flex-1 font-display text-heading text-ink">
               {title}
             </Text>
             {aside ? <Text className="font-body text-small text-ink-muted">{aside}</Text> : null}
           </View>
-          {children}
+          <ScrollView
+            className="shrink grow-0"
+            contentContainerClassName="gap-4 px-gutter"
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+            keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </Animated.View>
+    </View>
   );
 }
 

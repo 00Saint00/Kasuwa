@@ -36,13 +36,17 @@ Designs (source of truth for the look): [designs/](designs/).
    manager, changes the database rules as soon as it syncs. Managers add stock, set prices, do stock checks and
    decide on staff counts. Buying prices, profit and everyone's sales show only if the owner switches that on.
    Handovers, staff, expenses and cancelling sales stay with the owner.
-9. **PIN login on a shared phone is parked (28 Dec 2026).** Staff join on their own phone with a code. The PIN can be
-   set but does not log anyone in yet.
+9. **PIN login on a shared phone is parked (28 Dec 2026).** Staff join on their own phone with a code. The PIN
+   box is hidden (29 Dec 2026) until that sign-in is built, and the join code shows as soon as a new person is saved.
 10. **Selling whole cartons (28 Dec 2026).** What was paid for a carton, the price of a piece and the price of a carton
     are three separate prices the shop types itself. None is worked out from or suggested by another. Stock is always
     counted in pieces.
 11. **The name is Ṣówóná (28 Dec 2026).** It was Kasuwa, but a Nigerian shop app called Kasuwa 360 already exists. Always written
     with its marks where people see it. Plain `sowona` only where marks are not allowed (app ID, web address).
+12. **Staff can sign in with a phone number, with no text (29 Dec 2026).** Texts to Nigeria cost too much for sign-up
+    codes. The owner's join code is the proof instead: it works once, for 7 days. Forgotten password: the owner makes
+    a new code and they join again, which removes the old login. A code can never touch a login used in another
+    shop. Owners sign up with email, because nobody else can vouch for them.
 
 ## What it is
 

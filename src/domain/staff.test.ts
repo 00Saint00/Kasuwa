@@ -33,33 +33,29 @@ describe('checkStaff', () => {
   ];
 
   test('a new salesperson with a phone number is fine', () => {
-    assert.deepEqual(checkStaff({ name: 'Bisi', phone: '0802 444 5555', hasPin: false }, others), { ok: true, problems: {} });
-  });
-
-  test('a PIN alone is enough for a shared shop phone', () => {
-    assert.equal(checkStaff({ name: 'Bisi', phone: '', hasPin: true }, others).ok, true);
+    assert.deepEqual(checkStaff({ name: 'Bisi', phone: '0802 444 5555' }, others), { ok: true, problems: {} });
   });
 
   test('needs a name', () => {
-    assert.ok(checkStaff({ name: '  ', phone: '08024445555', hasPin: false }, others).problems['name-missing']);
+    assert.ok(checkStaff({ name: '  ', phone: '08024445555' }, others).problems['name-missing']);
   });
 
   test('two active people cannot share a name, but a past staff name can be reused', () => {
-    assert.ok(checkStaff({ name: 'amaka ', phone: '', hasPin: true }, others).problems['name-taken']);
-    assert.equal(checkStaff({ name: 'Chidi', phone: '', hasPin: true }, others).ok, true);
+    assert.ok(checkStaff({ name: 'amaka ', phone: '' }, others).problems['name-taken']);
+    assert.equal(checkStaff({ name: 'Chidi', phone: '' }, others).ok, true);
   });
 
   test('a phone number cannot belong to two people, even someone who has left', () => {
-    assert.ok(checkStaff({ name: 'Bisi', phone: '+2348035551212', hasPin: false }, others).problems['phone-taken']);
-    assert.ok(checkStaff({ name: 'Bisi', phone: '0803 999 8888', hasPin: false }, others).problems['phone-taken']);
+    assert.ok(checkStaff({ name: 'Bisi', phone: '+2348035551212' }, others).problems['phone-taken']);
+    assert.ok(checkStaff({ name: 'Bisi', phone: '0803 999 8888' }, others).problems['phone-taken']);
   });
 
   test('a wrong phone number is caught', () => {
-    assert.ok(checkStaff({ name: 'Bisi', phone: '0802 444', hasPin: true }, others).problems['phone-not-valid']);
+    assert.ok(checkStaff({ name: 'Bisi', phone: '0802 444' }, others).problems['phone-not-valid']);
   });
 
-  test('needs a phone number or a PIN to get in', () => {
-    assert.ok(checkStaff({ name: 'Bisi', phone: '', hasPin: false }, others).problems['no-way-in']);
+  test('a name alone is enough: they join with a code, not a phone number', () => {
+    assert.deepEqual(checkStaff({ name: 'Bisi', phone: '' }, others), { ok: true, problems: {} });
   });
 });
 

@@ -45,6 +45,12 @@ export default function ForgotPasswordScreen() {
         <ScrollView contentContainerClassName="gap-4 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
           <ScreenHeader title="Forgot your password?" back />
           <Text className="font-body text-body text-ink">Type the email you signed up with. We will email you a code to choose a new password.</Text>
+          <StatusCard
+            tone="grey"
+            icon="phone"
+            title="Sign in with a phone number?"
+            message="Ask the shop owner for a new code. Then go back to the start, tap “Work in a shop? Join with a code” and choose a new password."
+          />
           {problem ? <StatusCard tone="red" title={problem} /> : null}
           <TextField
             label="Your email address"

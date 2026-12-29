@@ -166,7 +166,7 @@ export default function EndOfDayScreen() {
       const summary = handoverSummary(data, lastSent);
       return (
         <SafeAreaView edges={["top"]} className="flex-1 bg-paper">
-          <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3">
+          <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
             <View
               className="items-center gap-2 pt-6"
               accessibilityLiveRegion="polite"
@@ -240,7 +240,7 @@ export default function EndOfDayScreen() {
     }
     return (
       <SafeAreaView edges={["top"]} className="flex-1 bg-paper">
-        <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3">
+        <ScrollView contentContainerClassName="flex-grow gap-4 px-gutter pb-6 pt-3" keyboardShouldPersistTaps="handled">
           {header}
           <EmptyState
             icon="minus"

@@ -213,8 +213,6 @@ export type StaffDraft = {
   phone: string;
   role: "manager" | "salesperson";
   canSeeMoney: boolean;
-  /** True when a PIN was set on this screen (the digits themselves are not kept in the app's data). */
-  pinSet: boolean;
 };
 
 export type ShopSettings = Pick<
@@ -770,9 +768,8 @@ export function ShopStoreProvider({
         ? data.people.find((p) => p.id === draft.id && p.role !== "owner")
         : undefined;
       if (draft.id && !existing) return null;
-      const hasPin = draft.pinSet || Boolean(existing?.hasPin);
       const others = data.people.filter((p) => p.id !== draft.id);
-      if (!checkStaff({ name: draft.name, phone: draft.phone, hasPin }, others).ok)
+      if (!checkStaff({ name: draft.name, phone: draft.phone }, others).ok)
         return null;
       const person: Person = {
         ...existing,
@@ -781,7 +778,6 @@ export function ShopStoreProvider({
         role: draft.role,
         active: existing?.active ?? true,
         phone: draft.phone.trim() ? (normalisePhone(draft.phone) ?? undefined) : undefined,
-        hasPin,
         // Only managers can ever see money; a salesperson never can.
         canSeeMoney: draft.role === "manager" && draft.canSeeMoney,
         addedAt: existing?.addedAt ?? new Date(),
