@@ -13,7 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo } from 'react';
 
-import { KeyboardRoom, SheetHost, ToastProvider } from '@/components/ui';
+import { KeyboardRoom, SheetHost, ToastProvider, useToast } from '@/components/ui';
 import { createEmptyShop, createSampleShop } from '@/data/sample';
 import { ShopStoreProvider } from '@/data/store';
 import { AccountProvider, useAccount } from '@/lib/account';
@@ -95,8 +95,18 @@ function ShopForAccount({ children }: { children: React.ReactNode }) {
  */
 function RootStack() {
   const { role } = useSession();
-  const { status } = useAccount();
+  const account = useAccount();
+  const { status, justJoined, joinedShown } = account;
   const inShop = status === 'signed-in' || status === 'demo';
+
+  // Said here, not on the join screen: that screen is gone as soon as the shop opens.
+  const toast = useToast();
+  const joined = justJoined && account.status === 'signed-in' ? account.membership.shopName : null;
+  useEffect(() => {
+    if (!joined) return;
+    toast.show(`You've joined ${joined}`);
+    joinedShown();
+  }, [joined, joinedShown, toast]);
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper.DEFAULT } }}>

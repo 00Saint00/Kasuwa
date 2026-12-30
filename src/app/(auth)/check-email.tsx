@@ -91,7 +91,7 @@ export default function CheckEmailScreen() {
       </ScrollView>
 
       <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        <Button label={busy ? 'Checking…' : 'Confirm'} icon="check-circle" disabled={!ready || busy} onPress={go} />
+        <Button label={busy ? 'Checking…' : 'Confirm'} icon="check-circle" loading={busy} disabled={!ready || busy} onPress={go} />
       </View>
     </SafeAreaView>
   );

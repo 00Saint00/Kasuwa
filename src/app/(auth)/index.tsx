@@ -55,13 +55,13 @@ function FinishSetup() {
   const [shopName, setShopName] = useState('');
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'shop' | 'join' | null>(null);
 
   const run = async (input: { shopName: string } | { code: string }) => {
-    setBusy(true);
+    setBusy('code' in input ? 'join' : 'shop');
     setProblem(null);
     const r = await finishShop(input);
-    setBusy(false);
+    setBusy(null);
     if (!r.ok) setProblem(r.message);
   };
 
@@ -85,12 +85,12 @@ function FinishSetup() {
 
         <Card title="I own the shop">
           <TextField label="Shop name" value={shopName} onChangeText={setShopName} placeholder="For example: Ngozi Stores" autoCapitalize="words" />
-          <Button label="Make my shop" disabled={busy || !shopName.trim()} onPress={() => run({ shopName })} />
+          <Button label={busy === 'shop' ? 'Making your shop…' : 'Make my shop'} loading={busy === 'shop'} disabled={busy !== null || !shopName.trim()} onPress={() => run({ shopName })} />
         </Card>
 
         <Card title="I work in a shop">
           <TextField label="Code from the owner" value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="8 letters and numbers" autoCapitalize="characters" maxLength={8} />
-          <Button label="Join the shop" variant="secondary" disabled={busy || code.trim().length < 8} onPress={() => run({ code })} />
+          <Button label={busy === 'join' ? 'Joining…' : 'Join the shop'} loading={busy === 'join'} variant="secondary" disabled={busy !== null || code.trim().length < 8} onPress={() => run({ code })} />
         </Card>
 
         <Button label="Sign out" variant="link" onPress={signOut} />
@@ -141,7 +141,7 @@ function ShopClosed() {
         {problem ? <StatusCard tone="red" title={problem} /> : null}
       </ScrollView>
       <View className="gap-2 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        {isOwner ? <Button label={busy ? 'Opening…' : 'Keep my shop'} icon="check-circle" disabled={busy} onPress={keep} /> : null}
+        {isOwner ? <Button label={busy ? 'Opening…' : 'Keep my shop'} icon="check-circle" loading={busy} disabled={busy} onPress={keep} /> : null}
         <Button label="Sign out" variant={isOwner ? 'link' : 'secondary'} onPress={signOut} />
       </View>
     </SafeAreaView>

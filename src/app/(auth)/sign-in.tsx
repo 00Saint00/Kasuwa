@@ -56,7 +56,7 @@ export default function SignInScreen() {
       </ScrollView>
 
       <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        <Button label={busy ? 'Signing in…' : 'Sign in'} icon="arrow-right" disabled={!ready || busy} onPress={go} />
+        <Button label={busy ? 'Signing in…' : 'Sign in'} icon="arrow-right" loading={busy} disabled={!ready || busy} onPress={go} />
       </View>
     </SafeAreaView>
   );

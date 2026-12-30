@@ -61,6 +61,9 @@ type Account = AccountStatus & {
   signIn: (input: { login: string; password: string }) => Promise<Result>;
   /** Staff: make an account (or use the one they have) and join with the owner's code. `login`: a phone number or an email. */
   joinShop: (input: { name: string; login: string; password: string; code: string }) => Promise<Result>;
+  /** True once, just after joining a shop with a code, until the app has said so. */
+  justJoined: boolean;
+  joinedShown: () => void;
   /** The email waiting for its code, or null. */
   codeSentTo: string | null;
   /** Check the emailed code, then finish making or joining the shop. */
@@ -247,6 +250,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   /** Waiting for the emailed code: who, and what to do after. */
   const [pending, setPending] = useState<{ email: string; then: Then } | null>(null);
 
+  const [justJoined, setJustJoined] = useState(false);
+  const joinedShown = useCallback(() => setJustJoined(false), []);
+
   /** Signed in: make the shop or join it if that's what they came for, then open the app. */
   const finish = useCallback(
     async (session: Session, then: Then): Promise<Result> => {
@@ -258,6 +264,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       if (then.kind === 'join') {
         const joined = await supabase.rpc('join_shop', { join_code: then.joinCode });
         if (joined.error) return { ok: false, message: friendly(joined.error) };
+        setJustJoined(true);
       }
       await AsyncStorage.removeItem(DEMO_KEY);
       setPending(null);
@@ -382,6 +389,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
             ? await supabase.rpc('join_shop', { join_code: input.code })
             : await supabase.rpc('create_shop', { shop_name: input.shopName.trim(), owner_person_id: OWNER_PERSON_ID });
         if (done.error) return { ok: false, message: friendly(done.error) };
+        if ('code' in input) setJustJoined(true);
         await settle(data.session);
         return { ok: true };
       } catch (e) {
@@ -466,6 +474,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    setJustJoined(false);
     await AsyncStorage.removeItem(DEMO_KEY);
     if (supabaseReady) await supabase.auth.signOut().catch(() => {});
     setState({ status: 'signed-out' });
@@ -478,6 +487,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       signUpOwner,
       signIn,
       joinShop,
+      justJoined,
+      joinedShown,
       codeSentTo: pending?.email ?? null,
       checkEmailCode,
       sendCodeAgain,
@@ -495,6 +506,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       signUpOwner,
       signIn,
       joinShop,
+      justJoined,
+      joinedShown,
       pending,
       checkEmailCode,
       sendCodeAgain,

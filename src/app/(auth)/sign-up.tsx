@@ -70,7 +70,7 @@ export default function SignUpScreen() {
       </ScrollView>
 
       <View className="gap-1 border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        <Button label={busy ? 'Making your shop…' : 'Make my shop'} icon="check-circle" disabled={!ready || busy} onPress={save} />
+        <Button label={busy ? 'Making your shop…' : 'Make my shop'} icon="check-circle" loading={busy} disabled={!ready || busy} onPress={save} />
         <Text className="text-center font-body text-small text-ink-muted">Free while Ṣówóná is being tested.</Text>
       </View>
     </SafeAreaView>

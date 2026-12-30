@@ -79,7 +79,7 @@ export function JoinCodeCard({ personId, firstName }: { personId: string; firstN
         </Text>
       )}
       {problem ? <Text className="font-body text-small text-red">{problem}</Text> : null}
-      <Button label={busy ? 'Making a code…' : code ? 'Make a new code' : 'Make a join code'} variant={code ? 'link' : 'secondary'} disabled={busy} onPress={make} />
+      <Button label={busy ? 'Making a code…' : code ? 'Make a new code' : 'Make a join code'} variant={code ? 'link' : 'secondary'} loading={busy} disabled={busy} onPress={make} />
     </Card>
   );
 }

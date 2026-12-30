@@ -65,7 +65,7 @@ export default function ForgotPasswordScreen() {
           />
         </ScrollView>
         <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-          <Button label={busy ? 'Sending…' : 'Email me a code'} icon="arrow-right" disabled={!looksLikeEmail(email) || busy} onPress={send} />
+          <Button label={busy ? 'Sending…' : 'Email me a code'} icon="arrow-right" loading={busy} disabled={!looksLikeEmail(email) || busy} onPress={send} />
         </View>
       </SafeAreaView>
     );
@@ -101,7 +101,7 @@ export default function ForgotPasswordScreen() {
         <Button label="Send the code again" variant="link" onPress={send} />
       </ScrollView>
       <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        <Button label={busy ? 'Saving…' : 'Save new password'} icon="check-circle" disabled={!ready || busy} onPress={save} />
+        <Button label={busy ? 'Saving…' : 'Save new password'} icon="check-circle" loading={busy} disabled={!ready || busy} onPress={save} />
       </View>
     </SafeAreaView>
   );

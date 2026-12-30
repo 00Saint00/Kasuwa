@@ -117,7 +117,7 @@ export default function JoinScreen() {
       </ScrollView>
 
       <View className="border-t border-paper-line bg-paper px-gutter pb-4 pt-3">
-        <Button label={busy ? 'Joining…' : 'Join the shop'} icon="arrow-right" disabled={!ready || busy} onPress={go} />
+        <Button label={busy ? 'Joining…' : 'Join the shop'} icon="arrow-right" loading={busy} disabled={!ready || busy} onPress={go} />
       </View>
     </SafeAreaView>
   );

@@ -90,6 +90,7 @@ export default function DeleteAccountScreen() {
         <Button
           label={busy ? 'Deleting…' : isOwner ? 'Close my shop and delete my account' : 'Delete my account'}
           variant="danger"
+          loading={busy}
           disabled={!ready || busy}
           onPress={go}
         />

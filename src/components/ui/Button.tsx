@@ -48,6 +48,7 @@ type Props = Omit<PressableProps, 'children' | 'style'> & {
   size?: ButtonSize;
   icon?: IconName;
   iconRight?: IconName;
+  /** Waiting for the internet: a spinner beside the label, and it can't be pressed again. */
   loading?: boolean;
   /** Stretch to the container's width (default). Set false for side-by-side buttons inside a flex row. */
   fullWidth?: boolean;
@@ -69,7 +70,7 @@ export function Button({
 }: Props) {
   const [pressed, setPressed] = useState(false);
   const inactive = disabled || loading;
-  const v = inactive && variant !== 'link' ? DISABLED : VARIANT[variant];
+  const v = inactive && !loading && variant !== 'link' ? DISABLED : VARIANT[variant];
 
   const height = variant === 'link' ? 'min-h-tap px-3' : size === 'lg' ? 'min-h-button-lg px-5' : 'min-h-button px-5';
   const textSize = size === 'lg' ? 'text-heading' : 'text-label';
@@ -87,17 +88,17 @@ export function Button({
         pressed ? v.pressed : v.base
       } ${className}`}
       {...rest}>
-      {loading ? (
-        <ActivityIndicator color={v.icon} />
-      ) : (
-        <View className="flex-row items-center justify-center gap-2">
-          {icon ? <Icon name={icon} size={iconSize} color={v.icon} /> : null}
-          <Text className={`font-label ${textSize} ${v.text} text-center`} numberOfLines={2}>
-            {label}
-          </Text>
-          {iconRight ? <Icon name={iconRight} size={iconSize} color={v.icon} /> : null}
-        </View>
-      )}
+      <View className="flex-row items-center justify-center gap-2">
+        {loading ? (
+          <ActivityIndicator size="small" color={v.icon} />
+        ) : icon ? (
+          <Icon name={icon} size={iconSize} color={v.icon} />
+        ) : null}
+        <Text className={`font-label ${textSize} ${v.text} text-center`} numberOfLines={2}>
+          {label}
+        </Text>
+        {iconRight && !loading ? <Icon name={iconRight} size={iconSize} color={v.icon} /> : null}
+      </View>
     </Pressable>
   );
 }
