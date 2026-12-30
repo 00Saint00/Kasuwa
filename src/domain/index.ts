@@ -18,4 +18,5 @@ export * from './sellers.ts';
 export * from './staff.ts';
 export * from './stockCount.ts';
 export * from './login.ts';
+export * from './lock.ts';
 export * from './stockHistory.ts';

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { BottomSheet, Button, Card, ChipGroup, NairaInput, NairaText, StatusCard } from '@/components/ui';
+import { BottomSheet, Button, Card, ChipGroup, NairaInput, NairaText, QuantityStepper, StatusCard } from '@/components/ui';
 import { PRICE_REASONS } from '@/data/labels';
 import { customerName } from '@/data/selectors';
 import { useShop } from '@/data/store';
@@ -12,7 +12,9 @@ import {
   checkPayments,
   checkPriceChange,
   fillRemaining,
+  lastGroupPrice,
   needsCustomer,
+  ownersPriceFor,
   payAllWith,
   payLaterAmount,
   sellingBelowCost,
@@ -22,6 +24,7 @@ import {
   type PriceChangeReason,
 } from '@/domain';
 import { formatKobo } from '@/lib/naira';
+import { formatDate } from '@/lib/time';
 
 import { CustomerPicker } from './CustomerPicker';
 
@@ -180,6 +183,86 @@ export function PaymentPicker({
         </Card>
       ) : null}
     </>
+  );
+}
+
+/* ---------- A few for one price, typed while selling ---------- */
+
+/** "3 for ₦100" when the owner hasn't set it. The same rules as changing a price: a lower one needs a reason. */
+export function GroupSheet({
+  title,
+  item,
+  pieceCost,
+  qty,
+  byOwner,
+  onClose,
+  onSave,
+}: {
+  title: string;
+  /** The owner's prices, and what one cost. */
+  item: { id: string; sellingPrice: Kobo; groupSize?: number; groupPrice?: Kobo };
+  pieceCost: Kobo;
+  /** How many singles are in the cart now. */
+  qty: number;
+  byOwner: boolean;
+  onClose: () => void;
+  onSave: (size: number, price: Kobo, reason?: PriceChangeReason) => void;
+}) {
+  const { data } = useShop();
+  const [size, setSize] = useState(Math.max(qty, 2));
+  // Undefined until they type: then what they typed stays, whatever the count.
+  const [typed, setPrice] = useState<Kobo | null | undefined>(undefined);
+  // The owner's own offer first, then what this shop last sold that many for.
+  const offer = item.groupSize === size ? item.groupPrice : undefined;
+  const last = offer ? null : lastGroupPrice(data.sales, item.id, size);
+  const price = typed === undefined ? (offer ?? last?.price ?? null) : typed;
+  const [reason, setReason] = useState<PriceChangeReason | null>('bought-many');
+  const mayChange = byOwner || data.shop.staffCanChangePrices;
+  const owners = ownersPriceFor(item, size);
+  const check = checkPriceChange({ listPrice: owners, newPrice: price ?? 0, reason, byOwner, staffMayChangePrices: data.shop.staffCanChangePrices });
+  const cost = pieceCost * size;
+
+  if (!mayChange) {
+    return (
+      <BottomSheet visible onClose={onClose} title="A few for one price">
+        <StatusCard tone="grey" icon="lock" title="Only the owner can change prices" message="Ask the owner to add this price to the product." />
+        <Button label="Got it" onPress={onClose} />
+      </BottomSheet>
+    );
+  }
+
+  return (
+    <BottomSheet visible onClose={onClose} title="A few for one price">
+      <Text className="font-body-semibold text-body text-ink-muted">{title}</Text>
+      <View className="flex-row items-center justify-between gap-2">
+        <Text className="font-label text-label text-ink">How many together?</Text>
+        <QuantityStepper value={size} onChange={setSize} min={2} label="How many together" />
+      </View>
+      <NairaInput
+        label={`Price for all ${size}`}
+        helper={
+          typed === undefined && last
+            ? `Last sold for this on ${formatDate(last.at)}. You can change it. At the owner's prices: ${formatKobo(owners)}`
+            : `At the owner's prices: ${formatKobo(owners)}`
+        }
+        size="lg"
+        value={price}
+        onChange={setPrice}
+        placeholder="0"
+      />
+      {check.flagForOwner && price ? (
+        <StatusCard tone="amber" title={`${formatKobo(owners - price)} less than the owner's price`} message="The owner will see this price change and your reason." />
+      ) : null}
+      {byOwner && price && cost && price < cost ? (
+        <StatusCard tone="red" title={`${size} together cost you ${formatKobo(cost)}`} message={`You lose ${formatKobo(cost - price)} each time.`} />
+      ) : null}
+      {check.flagForOwner ? <ChipGroup label="Reason" options={PRICE_REASONS} value={reason} onChange={setReason} /> : null}
+      <Button
+        label={price ? `Sell ${size} for ${formatKobo(price)}` : 'Type the price'}
+        disabled={!price || !check.canSave}
+        onPress={() => price && onSave(size, price, check.kind === 'lowered' ? (reason ?? undefined) : undefined)}
+      />
+    </BottomSheet>
   );
 }
 

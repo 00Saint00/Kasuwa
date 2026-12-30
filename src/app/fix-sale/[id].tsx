@@ -15,7 +15,7 @@ import { EDIT_REASONS, reasonLabel } from '@/data/labels';
 import { findItem, isHandedOver, itemTitle, saleChangeText } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import type { SaleLineRecord } from '@/data/types';
-import { canEditSale, checkSaleEdit, countText, lineCount, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal, saleTotal, withCount, withPrice, type SaleEditReason } from '@/domain';
+import { canEditSale, checkSaleEdit, countText, lineCount, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal, packName, saleTotal, withCount, withPrice, type SaleEditReason } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/time';
@@ -112,7 +112,7 @@ export default function FixSaleScreen() {
           const line = lines.find((l) => lineKey(l) === lineKey(original));
           if (!item) return null;
           const word = original.pack?.word;
-          const title = `${itemTitle(data, item)}${word ? ` · ${word}` : ''}`;
+          const title = `${itemTitle(data, item)}${original.pack ? ` · ${packName(original.pack)}` : ''}`;
           const each = word ? `a ${word}` : 'each';
           if (!line) {
             return (
@@ -198,7 +198,7 @@ export default function FixSaleScreen() {
         <PriceSheet
           listPrice={lineListPrice(pricing)}
           cost={findItem(data, pricing.itemId)!.avgCost * (pricing.pack?.size ?? 1)}
-          packWord={pricing.pack?.word}
+          packWord={pricing.pack ? packName(pricing.pack) : undefined}
           title={itemTitle(data, findItem(data, pricing.itemId)!)}
           price={linePrice(pricing)}
           reason={pricing.priceChangeReason}

@@ -47,6 +47,16 @@ Designs (source of truth for the look): [designs/](designs/).
     codes. The owner's join code is the proof instead: it works once, for 7 days. Forgotten password: the owner makes
     a new code and they join again, which removes the old login. A code can never touch a login used in another
     shop. Owners sign up with email, because nobody else can vouch for them.
+13. **Selling a few together, "3 for ₦100" (30 Dec 2026).** One optional group price on any product, typed by the shop
+    and separate from the piece and carton prices. Nobody is moved onto it automatically: the seller taps it.
+    If the owner hasn't set one, the seller types it in the cart, under the shop's "staff can change prices" rule, and
+    the owner sees it as a price change. It is
+    saved as a pack line with the word `group`, so the money is exact and stock stays in pieces.
+    The app fills in what this shop last sold that many for (30 Dec 2026): a repeat of their own typing, not a price
+    suggestion, never shared between shops. The owner's saved price comes first.
+14. **PIN and fingerprint open the app on one phone (30 Dec 2026).** Optional, offered once after signing in. Not the
+    password: that is still typed once on each phone. 4 numbers, asked on opening and after 5 minutes away; 5 wrong
+    tries and only the password will do. Fingerprint is off until they say yes. This is separate from decision 9.
 
 ## What it is
 

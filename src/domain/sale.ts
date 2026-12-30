@@ -28,6 +28,13 @@ export type PackSale = {
   price: Kobo;
 };
 
+/** "3 for ₦100" is sold the same way as a carton: this word, with its own size and price. Never a carton's word. */
+export const GROUP_WORD = 'group';
+
+/** "carton", or "group of 3": a group's size is part of its name, because it isn't how the product comes. */
+export const packName = (pack: { word: string; size: number }): string =>
+  pack.word === GROUP_WORD ? `${GROUP_WORD} of ${pack.size}` : pack.word;
+
 export type SaleLine = {
   itemId: string;
   /** Always in pieces. */
@@ -64,8 +71,54 @@ export const linePriceChanged = (line: Priced & Listed): boolean => linePrice(li
 
 export const saleTotal = (lines: readonly Priced[]): Kobo => sum(lines.map(lineTotal));
 
-/** Pieces and cartons of the same product are two lines in one sale. This tells them apart. */
-export const lineKey = (line: { itemId: string; pack?: unknown }): string => (line.pack ? `${line.itemId}|pack` : line.itemId);
+/** Pieces, groups and cartons of the same product are separate lines in one sale. This tells them apart. */
+export const lineKey = (line: { itemId: string; pack?: { word: string; size: number } }): string =>
+  !line.pack ? line.itemId : `${line.itemId}|${line.pack.word === GROUP_WORD ? packName(line.pack) : 'pack'}`;
+
+/** The owner's price for `size` together: their group price if they set one for that many, or one by one. */
+export const ownersPriceFor = (item: { sellingPrice: Kobo; groupSize?: number; groupPrice?: Kobo }, size: number): Kobo =>
+  item.groupPrice && item.groupSize === size ? item.groupPrice : item.sellingPrice * size;
+
+/**
+ * The owner hasn't set "3 for ₦100", so the seller types it: singles in the cart become groups at that price.
+ * 7 singles as groups of 3 is 2 groups and 1 single. `ownersPrice` is for one group (see
+ * ownersPriceFor), so a lower price shows as a price change like any other.
+ */
+export function groupSingles(
+  line: { itemId: string; qty: number },
+  size: number,
+  price: Kobo,
+  ownersPrice: Kobo,
+): { group: { itemId: string; qty: number; unitPrice: Kobo; pack: PackSale }; singlesLeft: number } {
+  const groups = Math.max(1, Math.floor(line.qty / size));
+  return {
+    group: {
+      itemId: line.itemId,
+      qty: groups * size,
+      unitPrice: Math.round(price / size),
+      pack: { word: GROUP_WORD, size, listPrice: ownersPrice, price },
+    },
+    singlesLeft: Math.max(line.qty - groups * size, 0),
+  };
+}
+
+/**
+ * What this shop last sold `size` of a product together for, so nobody types "3 for ₦100" twice. It only repeats
+ * what somebody in this shop typed: never worked out, never from another shop. Null if they never have.
+ */
+export function lastGroupPrice(
+  sales: readonly { at: Date; voided: boolean; lines: readonly { itemId: string; pack?: PackSale }[] }[],
+  itemId: string,
+  size: number,
+): { price: Kobo; at: Date } | null {
+  let last: { price: Kobo; at: Date } | null = null;
+  for (const s of sales) {
+    if (s.voided || (last && s.at <= last.at)) continue;
+    const line = s.lines.findLast((l) => l.itemId === itemId && l.pack?.word === GROUP_WORD && l.pack.size === size);
+    if (line?.pack) last = { price: line.pack.price, at: s.at };
+  }
+  return last;
+}
 
 /** The same line with another count or price, in what it was sold by. */
 export const withCount = <T extends Counted>(line: T, count: number): T => ({ ...line, qty: count * (line.pack?.size ?? 1) });
@@ -76,7 +129,9 @@ export const withPrice = <T extends Priced>(line: T, price: Kobo): T =>
 
 /** "2 cartons", or just "3" for pieces. */
 export const countText = (count: number, word?: string): string => (word ? `${count} ${word}${count === 1 ? '' : 's'}` : String(count));
-export const lineCountText = (line: Counted): string => countText(lineCount(line), line.pack?.word);
+/** "3", "2 cartons" or "2 groups of 3". */
+export const lineCountText = (line: Counted): string =>
+  countText(lineCount(line), line.pack?.word) + (line.pack?.word === GROUP_WORD ? ` of ${line.pack.size}` : '');
 
 /* ---------- Split payments ---------- */
 

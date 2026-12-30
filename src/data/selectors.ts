@@ -102,11 +102,11 @@ export const allMoneySpent = (data: ShopData) => moneySpent(data.batches);
 
 export const levelOf = (item: Item): StockLevel => stockLevel(item.pieces, item.lowStockLevel);
 
-/** Pieces of an item sold since `from` (voided sales left out). */
-export function piecesSold(data: ShopData, itemId: string, from: Date): number {
-  return sum(
-    keptSales(salesBetween(data, from)).flatMap((s) => s.lines.filter((l) => l.itemId === itemId).map((l) => l.qty)),
-  );
+/** One product's own figures since `from`: the same sums as best sellers, so the two always agree. */
+export function itemFigures(data: ShopData, itemId: string, from: Date) {
+  const lines = keptSales(salesBetween(data, from)).flatMap((s) => s.lines.filter((l) => l.itemId === itemId));
+  const { qty, value, profit } = rankItems(lines, [itemId], 'most-sold')[0];
+  return { qty, value, profit };
 }
 
 /** When each item last sold (voided sales left out). */

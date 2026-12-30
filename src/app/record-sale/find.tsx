@@ -105,17 +105,23 @@ export default function FindItemScreen() {
                         <Icon name="plus" size={24} color={out ? colors.ink.disabled : colors.white} />
                       </Pressable>
                     </View>
-                    {i.packPrice && !out ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Add a ${i.packWord} of ${itemTitle(data, i)}, ${i.piecesPerPack} pieces, ${formatKobo(i.packPrice)}`}
-                        onPress={() => addToCart(i.id, true)}
-                        className="min-h-tap flex-row items-center justify-center gap-2 rounded-sm bg-green-tint px-3 active:bg-green-line">
-                        <Icon name="plus" size={18} color={colors.green.ink} />
-                        <Text className="font-label text-label text-green-ink">
-                          {`${i.packWord[0].toUpperCase()}${i.packWord.slice(1)} of ${i.piecesPerPack} · ${formatKobo(i.packPrice)}`}
-                        </Text>
-                      </Pressable>
+                    {!out && (i.groupPrice || i.packPrice) ? (
+                      <View className="flex-row flex-wrap gap-2">
+                        {i.groupPrice ? (
+                          <PackButton
+                            label={`${i.groupSize} for ${formatKobo(i.groupPrice)}`}
+                            says={`Add ${i.groupSize} ${itemTitle(data, i)} for ${formatKobo(i.groupPrice)}`}
+                            onPress={() => addToCart(i.id, 'group')}
+                          />
+                        ) : null}
+                        {i.packPrice ? (
+                          <PackButton
+                            label={`${i.packWord[0].toUpperCase()}${i.packWord.slice(1)} of ${i.piecesPerPack} · ${formatKobo(i.packPrice)}`}
+                            says={`Add a ${i.packWord} of ${itemTitle(data, i)}, ${i.piecesPerPack} pieces, ${formatKobo(i.packPrice)}`}
+                            onPress={() => addToCart(i.id, 'pack')}
+                          />
+                        ) : null}
+                      </View>
                     ) : null}
                   </View>
                 );
@@ -135,5 +141,19 @@ export default function FindItemScreen() {
         </View>
       ) : null}
     </SafeAreaView>
+  );
+}
+
+/** Adds several pieces in one tap: a whole carton, or "3 for ₦100". */
+function PackButton({ label, says, onPress }: { label: string; says: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={says}
+      onPress={onPress}
+      className="min-h-tap grow flex-row items-center justify-center gap-2 rounded-sm bg-green-tint px-3 active:bg-green-line">
+      <Icon name="plus" size={18} color={colors.green.ink} />
+      <Text className="font-label text-label text-green-ink">{label}</Text>
+    </Pressable>
   );
 }

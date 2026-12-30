@@ -17,7 +17,11 @@ import {
   checkStaff,
   isCountLocked,
   lineCount,
+  GROUP_WORD,
+  groupSingles,
   lineKey,
+  ownersPriceFor,
+  packName,
   linePriceChanged,
   withCount,
   withPrice,
@@ -68,13 +72,15 @@ import type {
 /** Where a product goes when no family is chosen. */
 const OTHER_FAMILY_ID = "family-other";
 
+export type SoldBy = 'piece' | 'pack' | 'group';
+
 type ShopStore = {
   data: ShopData;
   /** Sending and fetching with Supabase. 'off' in the demo. */
   syncStatus: SyncStatus;
   cart: CartLine[];
-  /** One more piece, or one more whole carton. They are separate lines in the cart. */
-  addToCart: (itemId: string, byPack?: boolean) => void;
+  /** One more piece, whole carton, or group ("3 for ₦100"). They are separate lines in the cart. */
+  addToCart: (itemId: string, by?: SoldBy) => void;
   /** `key` is lineKey(line); `count` is cartons or pieces, whichever the line is sold by. */
   setCartQty: (key: string, count: number) => void;
   setCartPrice: (
@@ -82,6 +88,8 @@ type ShopStore = {
     unitPrice: Kobo,
     reason?: PriceChangeReason,
   ) => void;
+  /** The seller types "3 for ₦100" for a line of singles, because the owner set no group price. */
+  sellAsGroup: (itemId: string, size: number, price: Kobo, reason?: PriceChangeReason) => void;
   clearCart: () => void;
   /** Saves the cart as a sale: stock goes down straight away. Returns the new sale. */
   recordSale: (
@@ -134,6 +142,9 @@ type ShopStore = {
     sellingPrice: Kobo;
     /** Price of a whole carton. 0: not sold by the carton. Leave out to keep it as it is. */
     packPrice?: Kobo;
+    /** "3 for ₦100". Price 0: not sold in groups. */
+    groupSize?: number;
+    groupPrice?: Kobo;
     byId: string;
     why?: string;
   }) => void;
@@ -235,7 +246,7 @@ type NewProduct = {
 };
 
 export type ItemChanges = Partial<
-  Pick<Item, 'name' | 'familyId' | 'packWord' | 'piecesPerPack' | 'lowStockLevel' | 'sellingPrice' | 'packPrice' | 'avgCost'>
+  Pick<Item, 'name' | 'familyId' | 'packWord' | 'piecesPerPack' | 'lowStockLevel' | 'sellingPrice' | 'packPrice' | 'groupSize' | 'groupPrice' | 'avgCost'>
 > & {
   /** Why the selling price changed, kept with the price history. */
   why?: string;
@@ -249,6 +260,29 @@ function packPriceChange(item: Item, to: Kobo | undefined, at: Date, byId: strin
   return [
     { id: `price-pack-${item.id}-${at.getTime()}`, itemId: item.id, at, byId, from: item.packPrice, to, packWord: item.packWord, why: why?.trim() || undefined },
   ];
+}
+
+/** The same for a group price. 3 for ₦100 becoming 7 for ₦200 is a new offer, not a price change. */
+function groupPriceChange(item: Item, size: number | undefined, to: Kobo | undefined, at: Date, byId: string, why?: string): PriceChange[] {
+  if (!to || !item.groupPrice || !item.groupSize || to === item.groupPrice || size !== item.groupSize) return [];
+  return [
+    {
+      id: `price-group-${item.id}-${at.getTime()}`,
+      itemId: item.id,
+      at,
+      byId,
+      from: item.groupPrice,
+      to,
+      packWord: packName({ word: GROUP_WORD, size }),
+      why: why?.trim() || undefined,
+    },
+  ];
+}
+
+/** How a product is sold by the carton or in a group, or null when the shop has set no price for that. */
+function packFor(item: Item, by: 'pack' | 'group') {
+  const [word, size, price] = by === 'group' ? [GROUP_WORD, item.groupSize ?? 0, item.groupPrice] : [item.packWord, item.piecesPerPack, item.packPrice];
+  return price && size > 0 ? { word, size, listPrice: price, price } : null;
 }
 
 /**
@@ -334,15 +368,15 @@ export function ShopStoreProvider({
   const syncStatus = useShopSync({ who: sync, saveKey, loaded, raw, setData });
 
   const addToCart = useCallback(
-    (itemId: string, byPack = false) => {
+    (itemId: string, by: SoldBy = 'piece') => {
       setCart((c) => {
-        const key = lineKey({ itemId, pack: byPack || undefined });
-        if (c.some((l) => lineKey(l) === key)) return c.map((l) => (lineKey(l) === key ? withCount(l, lineCount(l) + 1) : l));
         const item = data.items.find((i) => i.id === itemId);
         if (!item) return c;
-        if (!byPack) return [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }];
-        if (!item.packPrice) return c;
-        const pack = { word: item.packWord, size: item.piecesPerPack, listPrice: item.packPrice, price: item.packPrice };
+        const pack = by === 'piece' ? null : packFor(item, by);
+        if (by !== 'piece' && !pack) return c;
+        const key = lineKey({ itemId, pack: pack ?? undefined });
+        if (c.some((l) => lineKey(l) === key)) return c.map((l) => (lineKey(l) === key ? withCount(l, lineCount(l) + 1) : l));
+        if (!pack) return [...c, { itemId, qty: 1, unitPrice: item.sellingPrice }];
         return [...c, { itemId, qty: pack.size, unitPrice: Math.round(pack.price / pack.size), pack }];
       });
     },
@@ -360,6 +394,24 @@ export function ShopStoreProvider({
       setCart((c) => c.map((l) => (lineKey(l) === key ? { ...withPrice(l, price), priceChangeReason: reason } : l)));
     },
     [],
+  );
+
+  const sellAsGroup = useCallback(
+    (itemId: string, size: number, price: Kobo, reason?: PriceChangeReason) => {
+      const item = data.items.find((i) => i.id === itemId);
+      if (!item || size < 2 || price <= 0) return;
+      setCart((c) => {
+        const singles = c.find((l) => lineKey(l) === itemId);
+        if (!singles) return c;
+        const { group, singlesLeft } = groupSingles(singles, size, price, ownersPriceFor(item, size));
+        const same = c.find((l) => lineKey(l) === lineKey(group));
+        const line: CartLine = { ...group, qty: group.qty + (same?.qty ?? 0), priceChangeReason: reason };
+        return c
+          .filter((l) => l !== same)
+          .flatMap((l) => (l !== singles ? [l] : singlesLeft ? [line, { ...l, qty: singlesLeft }] : [line]));
+      });
+    },
+    [data.items],
   );
 
   const clearCart = useCallback(() => setCart([]), []);
@@ -526,6 +578,8 @@ export function ShopStoreProvider({
       totalCost: Kobo;
       sellingPrice: Kobo;
       packPrice?: Kobo;
+      groupSize?: number;
+      groupPrice?: Kobo;
       byId: string;
       why?: string;
     }) => {
@@ -551,7 +605,7 @@ export function ShopStoreProvider({
           ],
           items: d.items.map((i) =>
             i.id === item.id
-              ? { ...i, sellingPrice: input.sellingPrice, ...(input.packPrice !== undefined ? { packPrice: input.packPrice } : {}) }
+              ? { ...i, sellingPrice: input.sellingPrice, ...(input.packPrice !== undefined ? { packPrice: input.packPrice } : {}), ...(input.groupPrice !== undefined ? { groupSize: input.groupSize, groupPrice: input.groupPrice } : {}) }
               : i,
           ),
           priceChanges: [
@@ -570,6 +624,7 @@ export function ShopStoreProvider({
                 ]
               : []),
             ...packPriceChange(item, input.packPrice, at, input.byId),
+            ...groupPriceChange(item, input.groupSize, input.groupPrice, at, input.byId),
           ],
         };
       });
@@ -658,6 +713,7 @@ export function ShopStoreProvider({
             ? [{ id: `price-${itemId}-${at.getTime()}`, itemId, at, byId, from: item.sellingPrice, to: next.sellingPrice, why: why?.trim() || undefined }]
             : []),
           ...packPriceChange(item, fields.packPrice, at, byId, why),
+          ...groupPriceChange(item, fields.groupSize, fields.groupPrice, at, byId, why),
         ],
       };
     });
@@ -996,6 +1052,7 @@ export function ShopStoreProvider({
       addToCart,
       setCartQty,
       setCartPrice,
+      sellAsGroup,
       clearCart,
       recordSale,
       voidSale,
@@ -1037,6 +1094,7 @@ export function ShopStoreProvider({
       addToCart,
       setCartQty,
       setCartPrice,
+      sellAsGroup,
       clearCart,
       recordSale,
       voidSale,

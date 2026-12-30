@@ -34,7 +34,19 @@
           "imageWidth": 120
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Use your face to open Ṣówóná instead of typing your PIN."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use your face to open Ṣówóná instead of typing your PIN."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

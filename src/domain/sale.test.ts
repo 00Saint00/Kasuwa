@@ -13,12 +13,18 @@ import {
   checkPayments,
   checkPriceChange,
   discountSummary,
+  GROUP_WORD,
+  groupSingles,
+  lastGroupPrice,
   lineCount,
   lineCountText,
   lineDiscount,
+  lineKey,
   lineListTotal,
   linePriceChanged,
   lineTotal,
+  ownersPriceFor,
+  packName,
   withCount,
   withPrice,
   fillRemaining,
@@ -184,6 +190,45 @@ describe('money by method', () => {
   });
 });
 
+describe('selling a few together, like 3 for ₦100', () => {
+  const pack = { word: GROUP_WORD, size: 3, listPrice: naira(100), price: naira(100) };
+  const two = { itemId: 'water', qty: 6, listPrice: 3333, unitPrice: 3333, unitCost: naira(15), pack };
+  const single = { itemId: 'water', qty: 1, listPrice: naira(50), unitPrice: naira(50), unitCost: naira(15) };
+  const bag = { itemId: 'water', qty: 20, listPrice: naira(20), unitPrice: naira(20), unitCost: naira(15), pack: { word: 'bag', size: 20, listPrice: naira(400), price: naira(400) } };
+
+  test('2 groups are exactly ₦200, not 6 × ₦33.33, and it is not a price change', () => {
+    assert.equal(lineTotal(two), naira(200));
+    assert.equal(saleTotal([two, single, bag]), naira(650));
+    assert.equal(linePriceChanged(two), false);
+    assert.deepEqual(discountSummary([two, single, bag]), { changes: 0, lessThanYourPrices: 0 });
+    assert.equal(profitSummary([{ lines: [two], payments: [], voided: false }], []).profit, naira(200 - 6 * 15));
+  });
+
+  test('groups, singles and whole bags of the same product stay apart in one sale', () => {
+    assert.equal(new Set([two, single, bag].map(lineKey)).size, 3);
+    assert.deepEqual([lineCountText(two), packName(two.pack), packName(bag.pack)], ['2 groups of 3', 'group of 3', 'bag']);
+    const before = { lines: [two, bag], payments: payAllWith(naira(600), 'cash') };
+    const check = checkSaleEdit(before, { lines: [withCount(two, 1), bag], payments: payAllWith(naira(500), 'cash') }, 'wrong-quantity');
+    assert.equal(check.ok, true);
+    assert.deepEqual(check.changes[0], { kind: 'qty', itemId: 'water', packWord: 'group', from: 2, to: 1 });
+  });
+
+  test('typed while selling: 7 singles at 3 for ₦100 are 2 groups and 1 single, and the owner sees the discount', () => {
+    const item = { sellingPrice: naira(50) };
+    const { group, singlesLeft } = groupSingles({ itemId: 'water', qty: 7 }, 3, naira(100), ownersPriceFor(item, 3));
+    assert.deepEqual([group.qty, singlesLeft, lineTotal(group)], [6, 1, naira(200)]);
+    assert.equal(lineDiscount({ ...group, listPrice: naira(50) }), naira(100));
+    assert.equal(groupSingles({ itemId: 'water', qty: 1 }, 3, naira(100), ownersPriceFor(item, 3)).group.qty, 3);
+    assert.equal(groupSingles({ itemId: 'water', qty: 1 }, 3, naira(100), ownersPriceFor(item, 3)).singlesLeft, 0);
+    // The same offer the owner already set is not a discount.
+    assert.equal(ownersPriceFor({ ...item, groupSize: 3, groupPrice: naira(100) }, 3), naira(100));
+  });
+
+  test('a cheaper group counts the difference once per group', () => {
+    assert.equal(lineDiscount(withPrice(two, naira(90))), naira(20));
+  });
+});
+
 describe('selling a whole carton', () => {
   // Cost ₦6,000, a piece sells for ₦300, a carton for ₦8,000: three prices that have nothing to do with each other.
   const pack = { word: 'carton', size: 24, listPrice: naira(8000), price: naira(8000) };
@@ -235,5 +280,29 @@ describe('selling a whole carton', () => {
       recorded: lineTotal(two), priceChanges: 0, handedOver: { cash: naira(16000), transfer: 0, pos: 0 },
     });
     assert.deepEqual([c.status, c.moneyMissing, c.over], ['matches', 0, 0]);
+  });
+});
+
+describe('remembering what a few were sold for', () => {
+  const day = (d: number) => new Date(2026, 11, d);
+  const sold = (at: Date, size: number, price: number, more: { itemId?: string; word?: string; voided?: boolean } = {}) => ({
+    at,
+    voided: more.voided ?? false,
+    lines: [{ itemId: more.itemId ?? 'water', pack: { word: more.word ?? 'group', size, listPrice: 1, price } }],
+  });
+
+  test('the newest price for that many, whatever order the sales are in', () => {
+    const sales = [sold(day(5), 3, 12000), sold(day(2), 3, 10000), sold(day(6), 5, 20000)];
+    assert.deepEqual(lastGroupPrice(sales, 'water', 3), { price: 12000, at: day(5) });
+  });
+
+  test('not from another product, a carton, a cancelled sale or another count', () => {
+    const sales = [
+      sold(day(1), 3, 1, { itemId: 'milo' }),
+      sold(day(2), 3, 2, { word: 'carton' }),
+      sold(day(3), 3, 3, { voided: true }),
+      sold(day(4), 4, 4),
+    ];
+    assert.equal(lastGroupPrice(sales, 'water', 3), null);
   });
 });

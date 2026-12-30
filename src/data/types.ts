@@ -55,6 +55,9 @@ export type Item = {
   sellingPrice: Kobo;
   /** Selling price of a whole carton, set by the shop. 0 or missing: it isn't sold by the carton. */
   packPrice?: Kobo;
+  /** "3 for ₦100": how many go together, and their price. Price 0 or missing: it isn't sold in groups. */
+  groupSize?: number;
+  groupPrice?: Kobo;
   lowStockLevel: number;
   /** When it was added to the shop, so a new product isn't called "not selling" before it has had a chance. */
   addedAt?: Date;

@@ -51,6 +51,9 @@ const MAP = {
   share: ['feather', 'share-2'],
   phone: ['feather', 'phone'],
   repeat: ['feather', 'repeat'],
+  fingerprint: ['mci', 'fingerprint'],
+  face: ['mci', 'face-recognition'],
+  backspace: ['mci', 'backspace-outline'],
 } as const;
 
 export type IconName = keyof typeof MAP;

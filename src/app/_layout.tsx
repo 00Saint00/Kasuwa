@@ -13,10 +13,12 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo } from 'react';
 
+import { LockGate } from '@/components/lock/LockGate';
 import { KeyboardRoom, SheetHost, ToastProvider, useToast } from '@/components/ui';
 import { createEmptyShop, createSampleShop } from '@/data/sample';
 import { ShopStoreProvider } from '@/data/store';
 import { AccountProvider, useAccount } from '@/lib/account';
+import { LockProvider } from '@/lib/lock';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -42,16 +44,21 @@ export default function RootLayout() {
   return (
     <KeyboardRoom>
       <AccountProvider>
+      <LockProvider>
         <ShopForAccount>
           <SessionProvider>
             <ToastProvider>
               <StatusBar style="dark" />
-              <SheetHost>
-                <RootStack />
-              </SheetHost>
+              {/* Over the sheets too: a locked app shows nothing of the shop. */}
+              <LockGate>
+                <SheetHost>
+                  <RootStack />
+                </SheetHost>
+              </LockGate>
             </ToastProvider>
           </SessionProvider>
         </ShopForAccount>
+      </LockProvider>
       </AccountProvider>
     </KeyboardRoom>
   );

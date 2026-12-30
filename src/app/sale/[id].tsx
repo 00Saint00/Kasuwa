@@ -23,7 +23,7 @@ import {
 } from '@/components/ui';
 import { editReasonLabel, reasonLabel, VOID_REASONS, voidReasonLabel } from '@/data/labels';
 import { balanceOf, findCustomer, findItem, isHandedOver, itemTitle, methodLabel, paymentText, personName, saleChangeText, saleTotalOf } from '@/data/selectors';
-import { canEditSale, describeSaleEdit, type VoidRequestReason, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal } from '@/domain';
+import { canEditSale, describeSaleEdit, type VoidRequestReason, lineCountText, lineKey, lineListPrice, linePrice, linePriceChanged, lineTotal, packName } from '@/domain';
 import { useNow, useShop } from '@/data/store';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
@@ -167,7 +167,7 @@ export default function SaleDetailScreen() {
               key={lineKey(l)}
               tone="amber"
               icon="tag"
-              title={`Price changed ${formatKobo(lineListPrice(l))} → ${formatKobo(linePrice(l))}${l.pack ? ` a ${l.pack.word}` : ''}`}
+              title={`Price changed ${formatKobo(lineListPrice(l))} → ${formatKobo(linePrice(l))}${l.pack ? ` a ${packName(l.pack)}` : ''}`}
               message={`${item ? itemTitle(data, item) : 'Item'} · ${reasonLabel(l.priceChangeReason) ?? 'No reason'} · ${personName(data, sale.staffId)}`}
             />
           );

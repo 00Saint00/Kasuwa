@@ -123,6 +123,7 @@ export default function TodayScreen() {
           <Button label="Count stock" variant="link" icon="clipboard" onPress={() => router.push('/stock-check/choose')} />
         ) : null}
 
+        <Button label="PIN and fingerprint" variant="link" icon="lock" onPress={() => router.push('/pin-lock')} />
         <Button label="Help" variant="link" icon="info" onPress={() => router.push('/help')} />
 
         {demo ? (

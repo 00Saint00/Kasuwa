@@ -1,23 +1,32 @@
 /** Screen 10 — Product detail (owner and managers; money only for those who may see it). */
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StockBadge } from '@/components/shop/ItemRow';
-import { Button, Card, EmptyState, ScreenHeader, StatTile, StatusCard } from '@/components/ui';
+import { Button, Card, EmptyState, PeriodTabs, ScreenHeader, StatTile, StatusCard } from '@/components/ui';
 import { differenceReasonLabel } from '@/data/labels';
-import { findItem, itemTitle, levelOf, personName, piecesSold } from '@/data/selectors';
+import { findItem, itemTitle, itemFigures, levelOf, personName } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { describePieces, lineCountText } from '@/domain';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { daysAgo, formatDate, formatTime, relativeDay } from '@/lib/time';
 
+const DAYS = [
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: 'all', label: 'All' },
+] as const;
+type Days = (typeof DAYS)[number]['value'];
+
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, startStockCheck } = useShop();
   const { managesStock, seesMoney, personId } = useSession();
   const now = useNow();
+  const [days, setDays] = useState<Days>('30');
   const item = findItem(data, id);
   const history = data.priceChanges.filter((p) => p.itemId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
 
@@ -42,7 +51,7 @@ export default function ProductScreen() {
   // Without the money switch, a manager's phone holds only their own sales, deliveries and checks.
   const mine = (byId: string) => seesMoney || byId === personId;
   const family = data.families.find((f) => f.id === item.familyId)?.name ?? '';
-  const sold30 = piecesSold(data, item.id, daysAgo(now, 30));
+  const made = itemFigures(data, item.id, days === 'all' ? new Date(0) : daysAgo(now, Number(days)));
 
   const activity = [
     ...data.sales
@@ -95,13 +104,27 @@ export default function ProductScreen() {
 
         <View className="flex-row gap-3">
           {seesMoney ? <StatTile size="sm" label="Buying price" value={`${formatKobo(item.avgCost)} each`} /> : null}
-          <StatTile size="sm" label="Selling price" value={`${formatKobo(item.sellingPrice)} each`} hint={item.packPrice ? `${formatKobo(item.packPrice)} a ${item.packWord}` : undefined} />
+          <StatTile size="sm" label="Selling price" value={`${formatKobo(item.sellingPrice)} each`} hint={
+              [
+                item.packPrice ? `${formatKobo(item.packPrice)} a ${item.packWord}` : '',
+                item.groupPrice ? `${item.groupSize} for ${formatKobo(item.groupPrice)}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') || undefined
+            } />
         </View>
         {seesMoney ? <StatTile size="sm" label="Stock on shelf is worth" amount={Math.max(item.pieces, 0) * item.sellingPrice} /> : null}
-        <View className="flex-row gap-3">
-          <StatTile size="sm" label="Warn me at" value={`${item.lowStockLevel} pieces`} />
-          {seesMoney ? <StatTile size="sm" label="Sold (30 days)" value={String(sold30)} /> : null}
-        </View>
+        <StatTile size="sm" label="Warn me at" value={`${item.lowStockLevel} pieces`} />
+
+        {seesMoney ? (
+          <Card title="What this product made">
+            <PeriodTabs label="Show" options={DAYS} value={days} onChange={setDays} />
+            <View className="flex-row gap-3">
+              <StatTile size="sm" label="Money made" amount={made.value} hint={`${made.qty} ${made.qty === 1 ? 'piece' : 'pieces'} sold`} />
+              <StatTile size="sm" label="Profit" amount={made.profit} hint="Before shop expenses" />
+            </View>
+          </Card>
+        ) : null}
 
         <Card title={seesMoney ? 'Recent activity' : 'What you did lately'}>
           {activity.length === 0 ? (

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GroupPrice } from '@/components/shop/GroupPrice';
 import { ItemIcon } from '@/components/shop/ItemRow';
 import {
   Button,
@@ -47,6 +48,9 @@ export default function AddStockScreen() {
   const [selling, setSelling] = useState<Kobo | null>(item && item.sellingPrice > 0 ? item.sellingPrice : null);
 
   const [packPrice, setPackPrice] = useState<Kobo | null>(item?.packPrice || null);
+
+  const [groupSize, setGroupSize] = useState(item?.groupSize ?? 3);
+  const [groupPrice, setGroupPrice] = useState<Kobo | null>(item?.groupPrice || null);
 
   if (!managesStock) {
     return (
@@ -88,7 +92,7 @@ export default function AddStockScreen() {
   };
 
   const save = (price: Kobo, why?: string) => {
-    addStock({ itemId: item.id, pieces, totalCost, sellingPrice: price, ...(asksPackPrice ? { packPrice: packPrice ?? 0 } : {}), byId: personId, why });
+    addStock({ itemId: item.id, pieces, totalCost, sellingPrice: price, ...(asksPackPrice ? { packPrice: packPrice ?? 0 } : {}), groupSize, groupPrice: groupPrice ?? 0, byId: personId, why });
     toast.show(`${pieces} ${pieces === 1 ? 'piece' : 'pieces'} added`);
     // A new product goes back to the Stock tab, where it now shows; otherwise back to where Add stock was opened.
     if (isNew) router.dismissTo(role === 'owner' ? '/stock' : '/shelf');
@@ -163,6 +167,8 @@ export default function AddStockScreen() {
         {seesMoney && asksPackPrice && packPrice && costPiece && packPrice < costPiece * perPack ? (
           <StatusCard tone="red" title={`A ${packWord} costs you ${formatKobo(costPiece * perPack)}`} message={`At ${formatKobo(packPrice)} you would lose ${formatKobo(costPiece * perPack - packPrice)} on each one.`} />
         ) : null}
+
+        <GroupPrice size={groupSize} price={groupPrice} costPiece={seesMoney ? costPiece : null} onSize={setGroupSize} onPrice={setGroupPrice} />
 
         {!seesMoney ? null : compare.kind === 'paid-more' ? (
           <StatusCard

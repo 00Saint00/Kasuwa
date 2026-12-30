@@ -9,6 +9,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FamilyRow } from '@/components/shop/FamilyRow';
+import { GroupPrice } from '@/components/shop/GroupPrice';
 import {
   BottomSheet,
   Button,
@@ -47,6 +48,8 @@ export default function EditProductScreen() {
   const [warnAt, setWarnAt] = useState(item?.lowStockLevel ?? 0);
   const [selling, setSelling] = useState<number | null>(item?.sellingPrice ?? null);
   const [packPrice, setPackPrice] = useState<number | null>(item?.packPrice || null);
+  const [groupSize, setGroupSize] = useState(item?.groupSize ?? 3);
+  const [groupPrice, setGroupPrice] = useState<number | null>(item?.groupPrice || null);
   const [buying, setBuying] = useState<number | null>(item?.avgCost ?? null);
   const [why, setWhy] = useState('');
 
@@ -91,6 +94,8 @@ export default function EditProductScreen() {
           : { name: check.variantName, familyId, packWord, piecesPerPack: pieces, lowStockLevel: warnAt }),
         sellingPrice: selling,
         packPrice: pieces > 1 ? (packPrice ?? 0) : 0,
+        groupSize,
+        groupPrice: groupPrice ?? 0,
         ...(role === 'owner' && buying !== null && buying !== item.avgCost ? { avgCost: buying } : {}),
         why: sellingChanged ? why : undefined,
       },
@@ -173,6 +178,7 @@ export default function EditProductScreen() {
         {seesMoney && pieces > 1 && packPrice && buying && packPrice < buying * pieces ? (
           <StatusCard tone="red" title={`A ${packWord} costs you ${formatKobo(buying * pieces)}`} message={`At ${formatKobo(packPrice)} you would lose ${formatKobo(buying * pieces - packPrice)} on each one.`} />
         ) : null}
+        <GroupPrice size={groupSize} price={groupPrice} costPiece={seesMoney ? buying : null} onSize={setGroupSize} onPrice={setGroupPrice} />
         {sellingChanged && priceOk ? (
           <TextField label="Why the change? (optional)" value={why} onChangeText={setWhy} placeholder="For example: Market price went up" />
         ) : null}

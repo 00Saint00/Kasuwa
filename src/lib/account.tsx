@@ -22,6 +22,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { AppState } from 'react-native';
 
 import { loginFor } from '@/domain';
+import { removeLock } from '@/lib/lockStore';
 import { supabase, supabaseReady } from '@/lib/supabase';
 
 export type Membership = {
@@ -82,6 +83,8 @@ type Account = AccountStatus & {
   resetPassword: (input: { code: string; password: string }) => Promise<Result>;
   /** Signed in with no shop: make one, or join one with a code. */
   finishShop: (input: { shopName: string } | { code: string }) => Promise<Result>;
+  /** Is this their password? For opening the app when they forgot their PIN. */
+  checkPassword: (password: string) => Promise<Result>;
   /** The same as signing out for a real account; leaves the demo for the demo. */
   signOut: () => Promise<void>;
 };
@@ -169,6 +172,7 @@ async function clearPhone(userId: string, shopId?: string) {
   const keys = [membershipKey(userId)];
   if (shopId) keys.push(`kasuwa.shop.${shopId}`, `kasuwa.shop.${shopId}.sync`);
   await AsyncStorage.multiRemove(keys).catch(() => {});
+  await removeLock(userId).catch(() => {});
 }
 
 /** From Supabase when there is data; otherwise what this phone remembered last time. */
@@ -473,9 +477,25 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     [resetSentTo, finish],
   );
 
+  const email = 'email' in state ? state.email : null;
+  const checkPassword = useCallback<Account['checkPassword']>(
+    async (password) => {
+      if (!email) return { ok: false, message: 'Sign in first.' };
+      try {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error?.code === 'invalid_credentials') return { ok: false, message: 'That is not your password. Try again.' };
+        return error ? { ok: false, message: friendly(error) } : { ok: true };
+      } catch (e) {
+        return { ok: false, message: friendly(e as Error) };
+      }
+    },
+    [email],
+  );
+
   const signOut = useCallback(async () => {
     setJustJoined(false);
     await AsyncStorage.removeItem(DEMO_KEY);
+    await removeLock('demo').catch(() => {});
     if (supabaseReady) await supabase.auth.signOut().catch(() => {});
     setState({ status: 'signed-out' });
   }, []);
@@ -498,6 +518,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       sendResetCode,
       resetSentTo,
       resetPassword,
+      checkPassword,
       signOut,
     }),
     [
@@ -517,6 +538,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       sendResetCode,
       resetSentTo,
       resetPassword,
+      checkPassword,
       signOut,
     ],
   );

@@ -146,6 +146,16 @@ export const QUESTIONS: Question[] = [
     who: 'owner',
   },
   {
+    q: 'How do I lock the app with a PIN or fingerprint?',
+    a: 'Open PIN and fingerprint: owners find it under More, staff on the Today page. Choose 4 numbers. If your phone has a fingerprint sensor, you can switch that on too. The PIN is only for that phone. After 5 wrong tries, or if you forget it, type your password and choose a new one.',
+    who: 'everyone',
+  },
+  {
+    q: 'I sell 3 for one price. How do I set that?',
+    a: 'Open the product, edit its prices, choose how many go together and type the price for all of them. When you record a sale, tap that button once for each group. Singles and whole cartons keep their own prices. No price set yet? Whoever is selling can tap "A few for one price" in the cart, if you let staff change prices.',
+    who: 'everyone',
+  },
+  {
     q: 'Can staff delete a sale?',
     a: 'No. Staff can ask you to cancel one, with a reason. Only you can change or cancel a sale, and the change is kept in the history.',
     who: 'everyone',

@@ -11,6 +11,7 @@ import { Button, Card, MenuGroup, MenuRow, StatusCard } from '@/components/ui';
 import { countsToReview, whoOwes } from '@/data/selectors';
 import { useNow, useShop } from '@/data/store';
 import { useAccount } from '@/lib/account';
+import { useLock } from '@/lib/lock';
 import { formatKobo } from '@/lib/naira';
 import { useSession } from '@/lib/session';
 import { periodStart, relativeDay } from '@/lib/time';
@@ -21,6 +22,7 @@ export default function MoreScreen() {
   const { data, stockCheckDraft } = useShop();
   const { staffMode, setStaffMode, setRole, demo } = useSession();
   const { signOut } = useAccount();
+  const { saved } = useLock();
   const now = useNow();
 
   const monthStart = periodStart('month', now);
@@ -78,6 +80,7 @@ export default function MoreScreen() {
         <MenuGroup>
           <MenuRow first icon="settings" label="Shop settings" onPress={() => router.push('/shop-settings')} />
           <MenuRow icon="user-plus" label="Add staff" onPress={() => router.push('/edit-staff')} />
+          <MenuRow icon="lock" label="PIN and fingerprint" value={saved?.kind === 'pin' ? 'On' : 'Off'} onPress={() => router.push('/pin-lock')} />
           <MenuRow icon="info" label="Help" onPress={() => router.push('/help')} />
         </MenuGroup>
 
